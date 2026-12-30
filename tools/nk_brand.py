@@ -30,6 +30,9 @@ TEXT = {
 	},
 }
 MARK = "static/css/nk.css"
+# The mark of DM32-NK's boot screen (the firmware's dm32-nk-splash: a dot and three arcs, amber, then DM32 and -NK)
+NK_MARK = ('<svg class="nk-mark" viewBox="0 0 16 24" aria-hidden="true"><circle cx="3.5" cy="12" r="2.3"/><path d="M7.6 7.8A6 6 0 0 1 7.6 16.2M10.9 4.4A11 11 0 0 1 10.9 19.6M14.2 1.2A16 16 0 0 1 14.2 22.8"/></svg>'
+	'<span class="nk-word">DM32<em>-NK</em></span><span class="nk-sub">CPS</span>')
 # Our own interface texts (editor.nk.*), merged into each page's translations on every run
 STRINGS = {
 	"es": {
@@ -158,7 +161,7 @@ def brand(html, lang):
 		rf'\1\n<link rel="stylesheet" href="{up}{MARK}">', html)
 	# the brand: our mark, no avatar; the nav without lyra's home page
 	html = sub1(r'<a class="brand" href="[^"]*">.*?</a>',
-		'<span class="brand"><span class="nk-logo" aria-hidden="true">NK</span><span>DM32·NK <b>CPS</b></span></span>', html)
+		'<span class="brand">' + NK_MARK + '</span>', html)
 	html = sub1(r'\s*<a class="support-nav".*?</a>', "", html)
 	html = sub1(r'\s*<button class="theme-toggle".*?</button>', "", html)
 	html = sub1(r'<a href="[^"]*index\.html">(Inicio|Home)</a>', "", html)
@@ -201,6 +204,10 @@ def clean(html, lang):
 	html = re.sub(r'\s*<link rel="(?:alternate|canonical)"[^>]*href="https://donttellmeimcute[^"]*">', "", html)
 	html = html.replace("https://github.com/donttellmeimcute/DM32-nxdn-p25/issues", "https://github.com/ea1nk/DM32-NK/issues")
 	html = re.sub(r'(<meta (?:name="description"|property="og:description") content=")[^"]*(")', lambda m: m[1] + DESCRIPTION[lang] + m[2], html)
+	# the mark leads to the site's home page (index.html at the root)
+	up = "../../" if 'data-root="../../"' in html else "../"
+	html = html.replace('<span class="nk-logo" aria-hidden="true">NK</span><span>DM32·NK <b>CPS</b></span>', NK_MARK)
+	html = html.replace('<span class="brand">' + NK_MARK + '</span>', f'<a class="brand" href="{up}index.html">' + NK_MARK + '</a>')
 	return html
 
 
