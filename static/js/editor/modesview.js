@@ -6,13 +6,13 @@
 // channels, plan rows) in a table per class, and its secret behind a button. What a type holds comes from its mode
 // module (codeplug/mode_*.js); no mode is named here.
 
-import { formDialog, fallbackOptions } from "./views.js?v=023abcf07e";
+import { formDialog, fallbackOptions } from "./views.js?v=062ae90c25";
 import { specField, parseSpec, formatSpec, label } from "./modefields.js?v=c16ffd9bbf";
-import { SYSTEM_TYPES, typeRow, typeName, offeredTypes, offeredKinds } from "../codeplug/modes.js?v=d0af9dc2fd";
-import { newSystem, syncModes, SHARE, MODE_LIMITS, KEY_ALGS, KEY_MAX, keyAlg, keyBytes, validKeyHex, newKey, scramblerSeed, scramblerKeyHex } from "../codeplug/channelmodes.js?v=dfce712279";
-import { DMR_PRIV } from "../codeplug/records.js?v=4a6f63fa1c";
+import { SYSTEM_TYPES, typeRow, typeName, offeredTypes, offeredKinds } from "../codeplug/modes.js?v=051a6ea3cf";
+import { newSystem, syncModes, SHARE, MODE_LIMITS, KEY_ALGS, KEY_MAX, keyAlg, keyBytes, validKeyHex, newKey, scramblerSeed, scramblerKeyHex } from "../codeplug/channelmodes.js?v=83bfb4ec47";
+import { DMR_PRIV } from "../codeplug/records.js?v=86b1cf7b04";
 import { SCRAMBLER_ALG, SCRAMBLER_KIND } from "../codeplug/mode_nxdn.js";
-import { remove, assignNumbers } from "../codeplug/model.js?v=1fd60e66a2";
+import { remove, assignNumbers } from "../codeplug/model.js?v=b2d5f1c6d6";
 
 const SHARE_LEVELS = [SHARE.off, SHARE.identity, SHARE.whole];
 
@@ -255,6 +255,12 @@ function cell(h, t, col, r) {
 // --- Radio tab: each offered kind's radio-wide record ---
 
 export function modeSettingsPart(api, features) {
+	return modeSettingsGroups(api, features, true).flatMap((g) => g.rows);
+}
+
+// The same rows a mode at a time (DM32-NK: the Radio tab's page per mode): [{id, short, rows}]. prefix: each label
+// starts with the mode's short name, as the single list shows them
+export function modeSettingsGroups(api, features, prefix = false) {
 	const { model: m, t, h } = api;
 	const out = [];
 	for (const k of offeredKinds(m, features)) {
@@ -271,9 +277,9 @@ export function modeSettingsPart(api, features) {
 				if (res.error) return;
 				api.change(t("editor.undo.edit"), () => (m.modeSettings = { ...m.modeSettings, [k.id]: { ...(m.modeSettings?.[k.id] ?? now), [spec.key]: res.value } }));
 			});
-			return h("div", { class: "form-row" }, h("label", { for: id }, `${k.short}: ${label(t, spec.label)}`), input, spec.help ? h("span", { class: "small muted" }, t(spec.help)) : null, err);
+			return h("div", { class: "form-row" }, h("label", { for: id }, prefix ? `${k.short}: ${label(t, spec.label)}` : label(t, spec.label)), input, spec.help ? h("span", { class: "small muted" }, t(spec.help)) : null, err);
 		});
-		out.push(...rows);
+		out.push({ id: k.id, short: k.short, rows });
 	}
 	return out;
 }

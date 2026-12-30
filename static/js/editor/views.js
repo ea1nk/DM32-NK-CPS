@@ -7,13 +7,14 @@
 
 import { h, button } from "../flasher/dom.js?v=c16ffd9bbf";
 import { parseFreq, parseTone, mhz } from "../codeplug/fields.js?v=c16ffd9bbf";
-import { LIMITS, POWER_NAMES, DMR_PRIV, FM_SQUELCH_OPEN } from "../codeplug/records.js?v=4a6f63fa1c";
-import { refNumber, listenBand, applyLowFm } from "../codeplug/model.js?v=1fd60e66a2";
+import { LIMITS, POWER_NAMES, DMR_PRIV, FM_SQUELCH_OPEN } from "../codeplug/records.js?v=86b1cf7b04";
+import { refNumber, listenBand, applyLowFm } from "../codeplug/model.js?v=b2d5f1c6d6";
 import { keyValid } from "../codeplug/kv.js?v=0b03c0496e";
-import { kindRow, kindName, offeredKinds } from "../codeplug/modes.js?v=d0af9dc2fd";
-import { KEY_ALGS, validKeyHex, setKind } from "../codeplug/channelmodes.js?v=dfce712279";
+import { kindRow, kindName, offeredKinds } from "../codeplug/modes.js?v=051a6ea3cf";
+import { KEY_ALGS, validKeyHex, setKind } from "../codeplug/channelmodes.js?v=83bfb4ec47";
 import { specField } from "./modefields.js?v=c16ffd9bbf";
 import { networkColumns, channelNetworkColumns, channelNetworkFields, networksShown } from "./networksview.js";
+import { fixedDpmr } from "../codeplug/nk_keys.js?v=197d0c3a16";
 
 // --- Parsers shared by the columns and the forms ---
 
@@ -240,7 +241,8 @@ export function columns(table, m, t, { features = null } = {}) {
 		const off = (r) => r.mode !== mode || !recordField(r, c.key);
 		return { ...c, readOnly: off, format: (v, r) => (off(r) ? "" : format ? format(v, r) : c.type === "select" ? c.options(r).find(([k]) => k === v)?.[1] ?? "" : v) };
 	};
-	const own = (c) => ({ ...c, readOnly: (r) => !ownFreqs(r) });
+	// DM32-NK: a dPMR446 channel's frequencies are fixed (nk_keys.js fixedDpmr)
+	const own = (c) => ({ ...c, readOnly: (r) => !ownFreqs(r) || fixedDpmr(r) });
 	const num = { key: "number", label: "#", type: "number", get: (r) => r.number, readOnly: true, width: "3.5rem", format: (v) => v ?? "–" };
 	switch (table) {
 	case "channels": {
@@ -249,19 +251,20 @@ export function columns(table, m, t, { features = null } = {}) {
 			num,
 			col("name", "editor.col.name", "text", name(LIMITS.name)(t)),
 			{
-				...col("mode", "editor.col.mode", "select", pick), ...mode, readOnly: isLowFm,
-				set: (r, v) => { if (!isLowFm(r)) mode.set(r, v); }, format: (v, r) => modeText(r, t),
+				...col("mode", "editor.col.mode", "select", pick), ...mode, readOnly: (r) => isLowFm(r) || fixedDpmr(r),
+				set: (r, v) => { if (!isLowFm(r) && !fixedDpmr(r)) mode.set(r, v); }, format: (v, r) => modeText(r, t),
 			},
 			own(col("rxHz", "editor.col.rx", "text", (r, k, v) => {
 				// a simplex channel stays simplex: TX follows RX when they were the same
+				if (fixedDpmr(r)) return;	// DM32-NK: a dPMR446 channel's frequency is fixed (bulk edit too)
 				const was = r.rxHz;
 				const err = rxFreq(m, t)(r, k, v);
 				if (!err && r.txHz === was) r.txHz = r.rxHz;
 				return err;
 			}, { format: mhz, numeric: true })),
 			col("txHz", "editor.col.tx", "text", (r, k, v) => {
-				if (!isLowFm(r) && !receiveOnly(r)) return freq(t)(r, k, v);
-			}, { format: mhz, numeric: true, readOnly: (r) => receiveOnly(r) || !ownFreqs(r) || isLowFm(r) }),
+				if (!isLowFm(r) && !receiveOnly(r) && !fixedDpmr(r)) return freq(t)(r, k, v);
+			}, { format: mhz, numeric: true, readOnly: (r) => receiveOnly(r) || !ownFreqs(r) || isLowFm(r) || fixedDpmr(r) }),
 			col("power", "editor.col.power", "select", pick, { options: () => powerOptions(t) }),
 			only("fm", col("bw", "editor.col.bw", "select", pick, { options: () => [[12.5, "12.5"], [25, "25"]] })),
 			only("fm", col("rxTone", "editor.col.rx_tone", "text", tone(t), { format: (v) => toneText(v, t), editValue: (v) => v })),
@@ -479,13 +482,13 @@ export function channelForm(m, t, { features = null } = {}) {
 		{ group: t("editor.form.basic") },
 		txt("name", "editor.col.name", name(LIMITS.name)(t)),
 		sel("mode", "editor.col.mode", mode.options, {
-			get: mode.get, set: mode.set, show: (r, value) => !typingLowFm(r, value),
+			get: mode.get, set: mode.set, show: (r, value) => !typingLowFm(r, value), disabled: (w) => fixedDpmr(w),
 		}),
 		{ type: "note", key: "kindNote", text: (value, w) => (w?.kind && !ownFreqs(w) ? t("editor.modes.freqs_system") : "") },
 		sel("power", "editor.col.power", () => powerOptions(t)),
 		// in a receive-only band TX follows RX, locked (rxFreq)
-		{ type: "pair", key: "freqs", show: ownFreqs, disabled: (w, value) => listening(value),
-			fields: [txt("rxHz", "editor.col.rx", rxFreq(m, t), mhz), { ...txt("txHz", "editor.col.tx", freq(t), mhz), disabled: (w, value) => receiveOnly(w) || (listening(value)), follows: "rxHz" }], buttons: [
+		{ type: "pair", key: "freqs", show: ownFreqs, disabled: (w, value) => listening(value) || fixedDpmr(w),	// DM32-NK: a dPMR446 channel's are fixed
+			fields: [{ ...txt("rxHz", "editor.col.rx", rxFreq(m, t), mhz), disabled: (w) => fixedDpmr(w) }, { ...txt("txHz", "editor.col.tx", freq(t), mhz), disabled: (w, value) => receiveOnly(w) || (listening(value)) || fixedDpmr(w), follows: "rxHz" }], buttons: [
 			["→", t("editor.freq.rx_to_tx"), ([rx]) => [rx, rx]],
 			["⇄", t("editor.freq.swap"), ([rx, tx]) => [tx, rx]],
 			["←", t("editor.freq.tx_to_rx"), ([, tx]) => [tx, tx]],

@@ -17,10 +17,11 @@
 // m.modeSettings: {kind id: the module's fields}.
 
 import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea, KV_ADDR, KV_SIZE, KV_HDR, KEYS, getKey, keyValid, keyValue, RECORD_KEYS, getRecord, sameRecord, recordValid, recordValue } from "./kv.js";
+import { NK_KEYS, nkSame } from "./nk_keys.js?v=197d0c3a16";
 import { BOOT_IMAGE_KEY, bootImageValid } from "./bootimage.js?v=e2482525d8";
 import { getName, putName } from "./fields.js?v=c16ffd9bbf";
-import { redactDmrBasicKeys, aniByte, LIMITS } from "./records.js?v=4a6f63fa1c";
-import { KINDS, kindRow, typeRow, radioRuns } from "./modes.js?v=d0af9dc2fd";
+import { redactDmrBasicKeys, aniByte, LIMITS } from "./records.js?v=86b1cf7b04";
+import { KINDS, kindRow, typeRow, radioRuns } from "./modes.js?v=051a6ea3cf";
 import { u16, u32, put16, put32, sameBytes, sameValue, nameCheck } from "./modebytes.js?v=c16ffd9bbf";
 import { nxdnKind, SCRAMBLER_KIND, SCRAMBLER_ALG, SCRAMBLER_SEED_MAX } from "./mode_nxdn.js";
 
@@ -433,6 +434,14 @@ export function modeEntries(m, entries, baseNames = () => new Map()) {
 			if (sameRecord(getRecord(out, row), value)) continue;
 			if (value === null) del(row.key);
 			else if (recordValid(row, value)) set(row.key, recordValue(value, getValue(out, row.key)));
+		}
+		// DM32-NK's keys (nk_keys.js): written when changed, an invalid value left as stored
+		for (const row of NK_KEYS) {
+			if (!(row.name in m.general)) continue;
+			const value = m.general[row.name];
+			if (nkSame(row.read(out), value)) continue;
+			if (value === null) row.keys.forEach(del);
+			else if (row.valid(value)) for (const [key, bytes] of row.write(value, out)) bytes ? set(key, bytes) : del(key);
 		}
 		const image = m.general.bootImage;
 		if (bootImageValid(image)) set(BOOT_IMAGE_KEY, image);

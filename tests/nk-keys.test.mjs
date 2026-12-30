@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 EA1NK
+// DM32-NK's settings keys through the editor's model: an image without them reads null and encodes byte for byte; a
+// value set writes only its key, reads back the same, and keeps a longer stored value's extra bytes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { CodeplugImage } from "../static/js/codeplug/image.js";
+import { decode, encode } from "../static/js/codeplug/model.js";
+import { decodeArea, dedupe, getValue } from "../static/js/codeplug/kv.js";
+
+const SAMPLE = new URL("../build/muestra.bin", import.meta.url);
+
+function image() {
+	return existsSync(SAMPLE) ? CodeplugImage.from(new Uint8Array(readFileSync(SAMPLE))) : CodeplugImage.blank();
+}
+const entries = (img) => dedupe(decodeArea(img.bytes).entries);
+
+test("an untouched codeplug encodes as it was", () => {
+	const img = image();
+	const m = decode(img);
+	const out = encode(m);
+	assert.deepEqual(entries(out).map((e) => [e.key, [...e.value]]), entries(img).map((e) => [e.key, [...e.value]]));
+});
+
+test("POCSAG: set, written as its own key only, read back", () => {
+	const img = image();
+	const m = decode(img);
+	m.general = { ...m.general, pocsag: { ric: 2097151, to: 1234567, rate: 2, fn: 0 } };
+	const out = encode(m);
+	assert.deepEqual([...getValue(entries(out), 0x0011)], [0x1F, 0xFF, 0xFF, 0x12, 0xD6, 0x87, 2, 0]);
+	const before = new Map(entries(img).map((e) => [e.key, [...e.value]]));
+	const after = new Map(entries(out).map((e) => [e.key, [...e.value]]));
+	for (const [k, v] of after) if (k !== 0x0011) assert.deepEqual(v, before.get(k), `key 0x${k.toString(16)}`);
+	assert.deepEqual(decode(out).general.pocsag, { ric: 2097151, to: 1234567, rate: 2, fn: 0 });
+	// cleared: the key goes, the radio keeps its own
+	const m2 = decode(out);
+	m2.general = { ...m2.general, pocsag: null };
+	assert.equal(getValue(entries(encode(m2)), 0x0011), null);
+});
+
+// Set a value, encode, and return the area's entries and the model read back
+function roundTrip(name, value) {
+	const img = image();
+	const m = decode(img);
+	m.general = { ...m.general, [name]: value };
+	const out = encode(m);
+	return { before: entries(img), after: entries(out), back: decode(out).general[name] };
+}
+const changedKeys = (before, after) => {
+	const a = new Map(before.map((e) => [e.key, e.value.join()])), b = new Map(after.map((e) => [e.key, e.value.join()]));
+	return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)).sort((x, y) => x - y);
+};
+
+test("NXDN status, D-STAR suffix and options, M17 text, dPMR: bytes as the firmware stores them", () => {
+	const cases = [
+		["nxdnStatus", { opts: 1, status: 42, unit: 0x1234 }, 0x000F, [1, 42, 0x12, 0x34]],
+		["dstarSuffix", "ID92", 0x000B, [0x49, 0x44, 0x39, 0x32]],
+		["dstarOpts", { opts: 0x0B, csql: 17 }, 0x000D, [0x0B, 17]],
+		["m17Text", "EA1NK DM-32UV", 0x0010, [...Buffer.from("EA1NK DM-32UV")]],
+		["dpmr", { csf: true, code: 5, own: 2140001, dst: 255 }, 0x0A0A, [1, 1, 5, 0x61, 0xA7, 0x20, 0xFF, 0, 0]],
+	];
+	for (const [name, value, key, bytes] of cases) {
+		const { before, after, back } = roundTrip(name, value);
+		assert.deepEqual([...getValue(after, key)], bytes, name);
+		assert.deepEqual(changedKeys(before, after), [key], name);
+		assert.deepEqual(back, value, name);
+	}
+});
+
+test("D-STAR messages: the memories and the message sent, together", () => {
+	const texts = ["CQ DE EA1NK", "QRV 434.425", "", "", ""];
+	const { before, after, back } = roundTrip("dstarMsgs", { active: 1, texts });
+	const msgs = getValue(after, 0x000C);
+	assert.equal(msgs.length, 102);
+	assert.deepEqual([msgs[0], msgs[1]], [1, 1]);
+	assert.equal(Buffer.from(msgs.subarray(22, 33)).toString(), "QRV 434.425");
+	assert.equal(Buffer.from(getValue(after, 0x0A09)).toString(), "QRV 434.425");
+	assert.deepEqual(back, { active: 1, texts });
+	// none sent: the message key goes, the memories stay
+	const m = decode(encode(Object.assign(decode(image()), {})));
+	m.general = { ...m.general, dstarMsgs: { active: 0xFF, texts } };
+	const out = entries(encode(m));
+	assert.equal(getValue(out, 0x0A09), null);
+	assert.ok(getValue(out, 0x000C));
+	assert.ok(before);
+});
+
+test("dPMR446: the 32 fixed channels, and what validate refuses", async () => {
+	const { dpmr446Index, fixedDpmr, dpmr446Bad } = await import("../static/js/codeplug/nk_keys.js");
+	assert.equal(dpmr446Index(446003125), 0);
+	assert.equal(dpmr446Index(446196875), 31);
+	assert.equal(dpmr446Index(446203125), -1);
+	assert.equal(dpmr446Index(446006250), -1);
+	assert.ok(fixedDpmr({ kind: 10, rxHz: 446009375 }));
+	assert.ok(!fixedDpmr({ kind: 0, rxHz: 446009375 }));
+	assert.ok(!fixedDpmr({ kind: 10, rxHz: 433475000 }));
+	assert.ok(dpmr446Bad({ kind: 10, rxHz: 446100000, txHz: 446100000 }));
+	assert.ok(dpmr446Bad({ kind: 10, rxHz: 446009375, txHz: 446015625, rxOnly: false }));
+	assert.ok(!dpmr446Bad({ kind: 10, rxHz: 446009375, txHz: 446009375, rxOnly: false }));
+	// the sample's 32 channels pass
+	const m = decode(image());
+	assert.deepEqual(m.channels.filter(dpmr446Bad).map((c) => c.name), []);
+});
+
+test("dPMR channel block: addresses as the firmware converts them, the sample's blocks kept, edits written", async () => {
+	const { dpmrAir, dpmrText, decodeDpmr, encodeDpmr } = await import("../static/js/codeplug/mode_dpmr.js");
+	// dpmr_isf_address, dpmr_b2_address (annex A): ISF n<<16|0xFFFF; CSF three base-10 then four base-11 digits
+	assert.equal(dpmrAir("5", false), 0x05FFFF);
+	assert.equal(dpmrAir("256", false), 0);
+	assert.equal(dpmrAir("2140001", true), 214 * 14641 + 1);
+	assert.equal(dpmrAir("214****", true), 0);
+	assert.equal(dpmrAir("214****", true, true), 214 * 14641 + 10 * 1331 + 10 * 121 + 10 * 11 + 10);
+	assert.equal(dpmrAir("*******", true, true), 0xF833A6);
+	assert.equal(dpmrAir("3******", true, true), 0xF8339C + 3);
+	assert.equal(dpmrAir("1000000", true), 0);
+	for (const s of ["2140001", "214****", "*******", "3******", "0000001"]) assert.equal(dpmrText(dpmrAir(s, true, true), true), s);
+	// a block: ISF, code 1, own 5, to 1 (the sample's channel 532)
+	const b = Uint8Array.from([1, 0, 1, 255, 255, 5, 255, 255, 1, 0]);
+	assert.deepEqual(decodeDpmr(b), { csf: false, code: 1, own: "5", dst: "1", groups: "" });
+	assert.deepEqual([...encodeDpmr(decodeDpmr(b))], [...b]);
+	const csf = encodeDpmr({ csf: true, code: 0xFF, own: "2140001", dst: "214****", groups: "2149999, 2140000" });
+	assert.equal(csf.length, 16);
+	assert.deepEqual(decodeDpmr(csf), { csf: true, code: 0xFF, own: "2140001", dst: "214****", groups: "2149999, 2140000" });
+	assert.equal(encodeDpmr({ csf: false, code: 0xFF, own: "", dst: "", groups: "" }).length, 0);
+	// through the model: a TX flag and block written for an edited channel, the others untouched
+	const img = image();
+	const m = decode(img);
+	const c = m.channels.find((x) => x.kind === 10 && x.number === 532);
+	if (!c) return;	// no sample codeplug
+	c.params = { ...c.params, csf: true, own: "2140001", dst: "2149999", groups: "2140000" };
+	const out = encode(m);
+	const back = decode(out).channels.find((x) => x.number === 532);
+	assert.deepEqual(back.params, { csf: true, code: 1, own: "2140001", dst: "2149999", groups: "2140000" });
+	assert.equal(back.tagTx, true);
+	assert.deepEqual(changedKeys(entries(img), entries(out)), [0x0400 + 531]);
+});
+
+test("records read as the firmware takes them: out-of-range values normalized, so nothing blocks a write", async () => {
+	const { NK_KEYS } = await import("../static/js/codeplug/nk_keys.js");
+	const row = (n) => NK_KEYS.find((r) => r.name === n);
+	const at = (key, bytes) => [{ key, value: Uint8Array.from(bytes) }];
+	assert.deepEqual(row("pocsag").read(at(0x0011, [0xFF, 0xFF, 0xFF, 0, 0, 5, 9, 7])), { ric: 0, to: 5, rate: 1, fn: 3 });
+	assert.deepEqual(row("nxdnStatus").read(at(0x000F, [1, 2, 0, 0])), { opts: 1, status: 2, unit: 1 });
+	assert.deepEqual(row("nxdnStatus").read(at(0x000F, [1, 2, 0xFF, 0xFF])), { opts: 1, status: 2, unit: 1 });
+	assert.deepEqual(row("dstarOpts").read(at(0x000D, [3, 0xFF])), { opts: 3, csql: 0 });
+	assert.deepEqual(row("dstarOpts").read(at(0x000D, [3])), { opts: 3, csql: 0 });
+	for (const n of ["pocsag", "nxdnStatus", "dstarOpts"]) assert.ok(row(n).valid(row(n).read(at(row(n).keys[0], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]))), n);
+});

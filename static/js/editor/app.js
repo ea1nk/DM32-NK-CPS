@@ -11,28 +11,30 @@ import { cloneFile, readClone, readPrefs, applyPrefs } from "./dm32clone.js";
 import { equal } from "../flasher/bytes.js?v=c16ffd9bbf";
 import { SerialStream, serialSupported, serialApi, RFOUNDRY_USB, browserErrorKey, knownRadioPort } from "../flasher/link.js?v=c16ffd9bbf";
 import { CodeplugImage, IDDB_HEADER, EDITOR_REGIONS } from "../codeplug/image.js?v=c16ffd9bbf";
-import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers } from "../codeplug/model.js?v=1fd60e66a2";
-import { LIMITS, decodeGeneral } from "../codeplug/records.js?v=4a6f63fa1c";
+import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers } from "../codeplug/model.js?v=b2d5f1c6d6";
+import { LIMITS, decodeGeneral } from "../codeplug/records.js?v=86b1cf7b04";
 import { BOOT_IMAGE_EDGE, packBootImage, BOOT_COLOR_EDGE, packBootColor, bootColorForWrite } from "../codeplug/bootimage.js?v=e2482525d8";
-import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges } from "../codeplug/transport.js?v=c646c8ea83";
+import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges } from "../codeplug/transport.js?v=02f25023ad";
 import { FastError } from "../codeplug/fastlink.js?v=d7aaac3b33";
 import { KEYS, RECORD_KEYS, SIG_STEPS, SIG_HZ_MAX, SIG_HZ_UNIT, SIG_MS_MAX, recordValid, sameRecord } from "../codeplug/kv.js?v=ad0b2d983d";
 import { convert as convertDb, readHeader as dbHeader } from "../codeplug/iddb.js?v=c16ffd9bbf";
-import { convertIddb, iddbEnd } from "../codeplug/sources/output.js?v=57be309ad3";
+import { convertIddb, iddbEnd } from "../codeplug/sources/output.js?v=dd1d3b7e95";
 import { FakeCpsRadio } from "../codeplug/fakecps.js?v=f2317c7c75";
 import { Grid } from "./grid.js?v=d3b7e6377e";
-import { holdChannels, canPasteChannels, planChannelPaste } from "./channelclipboard.js?v=d515e574f9";
+import { holdChannels, canPasteChannels, planChannelPaste } from "./channelclipboard.js?v=fa0a70d3a9";
 import { History } from "./undo.js?v=c16ffd9bbf";
-import { bulkColumns, columns, channelForm, formDialog, membersDialog, refLabel, parseAreaKey } from "./views.js?v=023abcf07e";
-import { systemsTab, systemsShown, modeSettingsPart, keyringPart } from "./modesview.js?v=121b47d6ea";
+import { bulkColumns, columns, channelForm, formDialog, membersDialog, refLabel, parseAreaKey } from "./views.js?v=062ae90c25";
+import { systemsTab, systemsShown, modeSettingsPart, modeSettingsGroups, keyringPart } from "./modesview.js?v=32aafae97c";
+import { POCSAG_RIC_MAX, POCSAG_RATES, POCSAG_FNS, NXDN_OPT_ANSWER, NXDN_UNIT_MAX, DSTAR_OPT, DSTAR_SUFFIX_CHARS, DSTAR_MESSAGE_CHARS,
+	DSTAR_MSG_MEMS, DSTAR_MSG_NONE, M17_TEXT_LEN, DPMR_ID_MAX, DPMR_CODE_AUTO } from "../codeplug/nk_keys.js?v=197d0c3a16";
 import { networkForm, blankNetwork, importDefinitions, importDmrGateway } from "./networksview.js";
 import { NET_MAX } from "../codeplug/networks.js";
 import { CHANNEL_TABS, shownTabs, inTab, tabById, tabColumns, newChannelOfTab } from "./channeltabs.js";
 import { drawBootPreview, BOOT_PREVIEW_WIDTH, BOOT_PREVIEW_HEIGHT } from "./bootpreview.js?v=e2482525d8";
-import { syncModes, withoutSecrets } from "../codeplug/channelmodes.js?v=dfce712279";
-import { openFile, saveBytes, secretFreeBytes, settingsForWrite, isRestrictedSnapshot, writeBaseline, tftpBytes, datedName, FileError, imageFrom, saveDraft, loadDraft, clearDraft } from "./files.js?v=4cdafb8752";
+import { syncModes, withoutSecrets } from "../codeplug/channelmodes.js?v=83bfb4ec47";
+import { openFile, saveBytes, secretFreeBytes, settingsForWrite, isRestrictedSnapshot, writeBaseline, tftpBytes, datedName, FileError, imageFrom, saveDraft, loadDraft, clearDraft } from "./files.js?v=094aee924e";
 import { extensions } from "./extensions.js?v=c16ffd9bbf";
-import "./parts.js?v=5ee27a7c00";
+import "./parts.js?v=cc8d9ad51e";
 import * as diag from "../diag.js?v=c16ffd9bbf";
 import { initReporting, reportedLine } from "../report.js?v=c16ffd9bbf";
 import { updateFor } from "../flasher/version.js?v=c16ffd9bbf";
@@ -44,6 +46,8 @@ const TABLE_MAX = { channels: LIMITS.channels, zones: LIMITS.zones, contacts: LI
 
 const S = {
 	chanTab: "all",	// the Channels tab's mode tab (channeltabs.js)
+	radioPage: "general",	// DM32-NK: the Radio tab's page (general, boot, tones, modes, keys)
+	radioMode: "dmr",	// ... and on Modes, the mode shown
 	model: null,
 	history: new History(),
 	fileName: "codeplug",
@@ -526,6 +530,9 @@ function bootImageField(g) {
 		h("span", { class: "small muted" }, t("editor.general.boot_image_help")), err);
 }
 
+// DM32-NK: the Radio tab's mode pages in the radio's order (Settings > Modes); ids are the codeplug kinds, DMR's "dmr"
+const MODE_ORDER = ["dmr", 9, 4, 8, 10, 2, 7, 6, 12, "pocsag"];
+
 function radioTab() {
 	const g = S.model.general;
 	const field = (key, label, max, help, parse) => {
@@ -575,43 +582,189 @@ function radioTab() {
 			model: S.conn?.radio?.name ?? "DM-32UV", version: S.conn?.probe?.git ?? "",
 			photoLabel: t("editor.general.boot_preview_photo"), bootImage: g.bootImage, bootColor: g.bootColor });
 	}
-	const modeRows = modeSettingsPart(api(), features());
+	const modeGroups = modeSettingsGroups(api(), features());
 	const keyRows = keyringPart(api(), features());
+	// DM32-NK: the tab in pages, as the radio's Settings: general, boot screen, tones, a page per mode, keys
+	const modes = [{ id: "dmr", short: "DMR", rows: [
+		field("dmrId", t("editor.general.dmr_id"), 8, t("editor.general.dmr_id_help"), num(0, 0xFFFFFF)),
+		field("groupHang", t("editor.general.group_hang"), 3, t("editor.general.hang_help"), num(0, 255)),
+		field("privateHang", t("editor.general.private_hang"), 3, t("editor.general.hang_help"), num(0, 255)),
+		field("arsServer", t("editor.general.ars_server"), 8, t("editor.general.ars_server_help"), areaKey("arsServer")),
+		field("ipGateway", t("editor.general.ip_gateway"), 8, t("editor.general.ip_gateway_help"), areaKey("ipGateway"))] },
+		...modeGroups].sort((x, y) => MODE_ORDER.indexOf(x.id) - MODE_ORDER.indexOf(y.id));
+	// DM32-NK's records (nk_keys.js) as fields: an absent key shows blank and starts from the row's defaults when set
+	const nkRec = (name, defaults) => g[name] ?? defaults;
+	const nkPut = (name, defaults, key, value) => change(t("editor.undo.edit"),
+		() => (S.model.general = { ...S.model.general, [name]: { ...nkRec(name, defaults), [key]: value } }));
+	const nkNumber = (name, defaults, key, label, max, help, min = 0) => {
+		const id = `nk-${name}-${key}`;
+		const input = h("input", { type: "text", id, inputmode: "numeric", spellcheck: "false", value: g[name] ? String(g[name][key]) : "" });
+		const err = h("span", { class: "small ed-err" });
+		input.addEventListener("change", () => {
+			const n = input.value.trim() === "" ? min : Number(input.value.trim());	// blank: the lowest value
+			if (!Number.isInteger(n) || n < min || n > max) {
+				err.textContent = t("editor.err.range", { min, max });
+				return;
+			}
+			err.textContent = "";
+			nkPut(name, defaults, key, n);
+		});
+		return h("div", { class: "form-row" }, h("label", { for: id }, label), input, help ? h("span", { class: "small muted" }, help) : null, err);
+	};
+	const nkChoice = (name, defaults, key, label, options) => {
+		const id = `nk-${name}-${key}`;
+		const sel = h("select", { id }, ...options.map((text, i) => h("option", { value: String(i) }, text)));
+		const now = nkRec(name, defaults)[key];
+		sel.value = String(typeof now === "boolean" ? Number(now) : now);
+		sel.addEventListener("change", () => nkPut(name, defaults, key, typeof now === "boolean" ? sel.value === "1" : Number(sel.value)));
+		return h("div", { class: "form-row" }, h("label", { for: id }, label), sel);
+	};
+	const nkText = (name, label, max, help) => {
+		const id = `nk-${name}`;
+		const input = h("input", { type: "text", id, maxlength: max, spellcheck: "false", value: g[name] ?? "" });
+		const err = h("span", { class: "small ed-err" });
+		input.addEventListener("change", () => {
+			const v = input.value;
+			if (!/^[ -~]*$/.test(v)) {
+				err.textContent = t("editor.nk.ascii_only");
+				return;
+			}
+			err.textContent = "";
+			change(t("editor.undo.edit"), () => (S.model.general = { ...S.model.general, [name]: v === "" ? null : v }));
+		});
+		return h("div", { class: "form-row" }, h("label", { for: id }, label), input, help ? h("span", { class: "small muted" }, help) : null, err);
+	};
+	// one bit of a record's options field as On / Off
+	const nkFlag = (name, defaults, field, bit, label, help) => {
+		const id = `nk-${name}-${bit}`;
+		const sel = h("select", { id }, h("option", { value: "1" }, t("editor.general.on")), h("option", { value: "0" }, t("editor.general.off")));
+		sel.value = nkRec(name, defaults)[field] & bit ? "1" : "0";
+		sel.addEventListener("change", () => {
+			const now = nkRec(name, defaults)[field];
+			nkPut(name, defaults, field, sel.value === "1" ? now | bit : now & ~bit);
+		});
+		return h("div", { class: "form-row" }, h("label", { for: id }, label), sel, help ? h("span", { class: "small muted" }, help) : null);
+	};
+	const page = (id, short) => {
+		let x = modes.find((m) => m.id === id);
+		if (!x) modes.push(x = { id, short, rows: [] });
+		return x;
+	};
+	// NXDN: the status calls' options next to the unit ID
+	const NXDN_NEW = { opts: 0, status: 0, unit: 1 };
+	page(4, "NXDN").rows.push(
+		nkFlag("nxdnStatus", NXDN_NEW, "opts", NXDN_OPT_ANSWER, t("editor.nk.nxdn_answer"), t("editor.nk.nxdn_answer_help")),
+		nkNumber("nxdnStatus", NXDN_NEW, "status", t("editor.nk.nxdn_status"), 255, t("editor.nk.nxdn_status_help")),
+		nkNumber("nxdnStatus", NXDN_NEW, "unit", t("editor.nk.nxdn_unit"), NXDN_UNIT_MAX, t("editor.nk.nxdn_unit_help"), 1));
+	// D-STAR: suffix, options, digital squelch and the message memories
+	const DSTAR_NEW = { opts: 0, csql: 0 };
+	const dsq = (() => {
+		const id = "nk-dstar-dsq";
+		const sel = h("select", { id }, ...[["0", t("editor.general.off")], ["dsql", "DSQL"], ["csql", "CSQL"]].map(([v, l]) => h("option", { value: v }, l)));
+		const o = nkRec("dstarOpts", DSTAR_NEW).opts;
+		sel.value = o & DSTAR_OPT.csql ? "csql" : o & DSTAR_OPT.dsql ? "dsql" : "0";
+		sel.addEventListener("change", () => {
+			const now = nkRec("dstarOpts", DSTAR_NEW).opts & ~(DSTAR_OPT.dsql | DSTAR_OPT.csql);
+			nkPut("dstarOpts", DSTAR_NEW, "opts", now | (sel.value === "dsql" ? DSTAR_OPT.dsql : sel.value === "csql" ? DSTAR_OPT.csql : 0));
+		});
+		return h("div", { class: "form-row" }, h("label", { for: id }, t("editor.nk.dstar_dsq")), sel, h("span", { class: "small muted" }, t("editor.nk.dstar_dsq_help")));
+	})();
+	const msgs = g.dstarMsgs ?? { active: DSTAR_MSG_NONE, texts: Array(DSTAR_MSG_MEMS).fill("") };
+	const putMsgs = (next) => change(t("editor.undo.edit"), () => (S.model.general = { ...S.model.general,
+		dstarMsgs: next.texts.some(Boolean) ? next : null }));
+	const msgRows = msgs.texts.map((text, i) => {
+		const id = `nk-dstar-msg-${i}`;
+		const input = h("input", { type: "text", id, maxlength: DSTAR_MESSAGE_CHARS, spellcheck: "false", value: text });
+		const err = h("span", { class: "small ed-err" });
+		input.addEventListener("change", () => {
+			if (!/^[ -~]*$/.test(input.value)) return void (err.textContent = t("editor.nk.ascii_only"));
+			err.textContent = "";
+			const texts = msgs.texts.map((x, k) => (k === i ? input.value : x));
+			putMsgs({ active: msgs.active === i && !input.value ? DSTAR_MSG_NONE : msgs.active, texts });
+		});
+		return h("div", { class: "form-row" }, h("label", { for: id }, t("editor.nk.dstar_msg", { n: i + 1 })), input, err);
+	});
+	const msgActive = (() => {
+		const id = "nk-dstar-msg-active";
+		const sel = h("select", { id }, h("option", { value: String(DSTAR_MSG_NONE) }, t("editor.nk.none")),
+			...msgs.texts.map((x, i) => h("option", { value: String(i), disabled: !x }, `${i + 1}${x ? ` · ${x}` : ""}`)));
+		sel.value = String(msgs.active);
+		sel.addEventListener("change", () => putMsgs({ ...msgs, active: Number(sel.value) }));
+		return h("div", { class: "form-row" }, h("label", { for: id }, t("editor.nk.dstar_msg_active")), sel,
+			h("span", { class: "small muted" }, t("editor.nk.dstar_msg_active_help")));
+	})();
+	page(9, "D-STAR").rows.push(
+		nkText("dstarSuffix", t("editor.nk.dstar_suffix"), DSTAR_SUFFIX_CHARS, t("editor.nk.dstar_suffix_help")),
+		nkFlag("dstarOpts", DSTAR_NEW, "opts", DSTAR_OPT.fmDetect, t("editor.nk.dstar_fm_detect"), t("editor.nk.dstar_fm_detect_help")),
+		nkFlag("dstarOpts", DSTAR_NEW, "opts", DSTAR_OPT.autoReply, t("editor.nk.dstar_auto_reply"), t("editor.nk.dstar_auto_reply_help")),
+		dsq,
+		nkNumber("dstarOpts", DSTAR_NEW, "csql", t("editor.nk.dstar_csql"), 99, null),
+		nkFlag("dstarOpts", DSTAR_NEW, "opts", DSTAR_OPT.pocket, t("editor.nk.dstar_pocket"), t("editor.nk.dstar_pocket_help")),
+		msgActive, ...msgRows);
+	// M17: the META text next to the callsign
+	page(7, "M17").rows.push(nkText("m17Text", t("editor.nk.m17_text"), M17_TEXT_LEN, t("editor.nk.m17_text_help")));
+	// dPMR: addressing, our ID, the destination and the channel code, as Settings > Modes > dPMR
+	const DPMR_NEW = { csf: false, code: DPMR_CODE_AUTO, own: 0, dst: 0 };
+	page(10, "dPMR").rows.push(
+		nkChoice("dpmr", DPMR_NEW, "csf", t("editor.nk.dpmr_addressing"), ["ISF", "CSF"]),
+		nkNumber("dpmr", DPMR_NEW, "own", t("editor.nk.dpmr_own"), DPMR_ID_MAX, t("editor.nk.dpmr_id_help")),
+		nkNumber("dpmr", DPMR_NEW, "dst", t("editor.nk.dpmr_dst"), DPMR_ID_MAX, t("editor.nk.dpmr_dst_help")),
+		(() => {
+			const id = "nk-dpmr-code";
+			const sel = h("select", { id }, h("option", { value: String(DPMR_CODE_AUTO) }, t("editor.nk.auto")),
+				...Array.from({ length: 64 }, (_, i) => h("option", { value: String(i) }, String(i))));
+			sel.value = String(nkRec("dpmr", DPMR_NEW).code);
+			sel.addEventListener("change", () => nkPut("dpmr", DPMR_NEW, "code", Number(sel.value)));
+			return h("div", { class: "form-row" }, h("label", { for: id }, t("editor.nk.dpmr_code")), sel);
+		})());
+	const POCSAG_NEW = { ric: 0, to: 0, rate: 1, fn: 3 };
+	modes.push({ id: "pocsag", short: "POCSAG", rows: [
+		nkNumber("pocsag", POCSAG_NEW, "ric", t("editor.nk.pocsag_ric"), POCSAG_RIC_MAX, t("editor.nk.pocsag_ric_help")),
+		nkNumber("pocsag", POCSAG_NEW, "to", t("editor.nk.pocsag_to"), POCSAG_RIC_MAX, t("editor.nk.pocsag_to_help")),
+		nkChoice("pocsag", POCSAG_NEW, "rate", t("editor.nk.pocsag_rate"), POCSAG_RATES.map((r) => `${r} bit/s`)),
+		nkChoice("pocsag", POCSAG_NEW, "fn", t("editor.nk.pocsag_fn"),
+			POCSAG_FNS.map((f) => f === "A" ? t("editor.nk.pocsag_fn_a") : f === "D" ? t("editor.nk.pocsag_fn_d") : f))] });
+	modes.sort((x, y) => MODE_ORDER.indexOf(x.id) - MODE_ORDER.indexOf(y.id));
+	const pages = [
+		["general", t("editor.nk.page_general")], ["boot", t("editor.general.section_boot")],
+		["tones", t("editor.general.section_audio")], ["modes", t("editor.nk.page_modes")],
+		...(keyRows.length ? [["keys", t("editor.nk.page_keys")]] : [])];
+	if (!pages.some(([id]) => id === S.radioPage)) S.radioPage = "general";
+	if (!modes.some((x) => x.id === S.radioMode)) S.radioMode = modes[0].id;
+	const tabBar = (items, now, pick, label, sub = false) => h("div", { class: `ed-subtabs ctab-bar${sub ? " nk-subbar" : ""}`, role: "tablist", "aria-label": label },
+		...items.map(([id, text]) => h("button", { type: "button", class: "ctab", role: "tab", "aria-selected": String(id === now),
+			onclick: () => { pick(id); refresh(); } }, text)));
+	const pageBody = {
+		general: () => [section(t("editor.general.section_identity"),
+			field("radioName", t("editor.general.radio_name"), LIMITS.radioName, t("editor.general.radio_name_help"), text(LIMITS.radioName))),
+			...(S.conn ? [h("h3", {}, t("editor.connected_radio")), h("dl", { class: "specs" },
+				h("dt", {}, t("editor.radio_model")), h("dd", {}, S.conn.radio.name),
+				h("dt", {}, t("editor.firmware")), h("dd", {}, S.conn.probe?.git || "?"))] : [])],
+		boot: () => [section(t("editor.general.section_boot"),
+			field("bootLine1", t("editor.general.boot1"), LIMITS.bootText, null, text(LIMITS.bootText)),
+			field("bootLine2", t("editor.general.boot2"), LIMITS.bootText, null, text(LIMITS.bootText)),
+			bootImageField(g),
+			h("div", { class: "form-note" },
+				h("p", { class: "small muted" }, t("editor.general.boot_preview")),
+				preview,
+				g.bootImage ? null : h("p", { class: "small muted" }, t("editor.general.boot_preview_note"))))],
+		tones: () => [section(t("editor.general.section_audio"),
+			onOff("callEndTone", t("editor.general.call_end_tone")),
+			onOff("totWarnTone", t("editor.general.tot_warn_tone")),
+			onOff("batteryTone", t("editor.general.battery_tone")),
+			onOff("txDenyTone", t("editor.general.tx_deny_tone"))),
+			signalingTones(g)],
+		modes: () => {
+			const mode = modes.find((x) => x.id === S.radioMode);
+			return [tabBar(modes.map((x) => [x.id, x.short]), S.radioMode, (id) => (S.radioMode = id), t("editor.nk.page_modes"), true),
+				section(mode.short, ...mode.rows)];
+		},
+		keys: () => [h("div", {}, ...keyRows)],
+	};
 	const parts = [
-		h("div", { class: "ed-radio-form" },
-			section(t("editor.general.section_identity"),
-				field("dmrId", t("editor.general.dmr_id"), 8, t("editor.general.dmr_id_help"), num(0, 0xFFFFFF)),
-				field("radioName", t("editor.general.radio_name"), LIMITS.radioName, t("editor.general.radio_name_help"), text(LIMITS.radioName))),
-			section(t("editor.general.section_boot"),
-				field("bootLine1", t("editor.general.boot1"), LIMITS.bootText, null, text(LIMITS.bootText)),
-				field("bootLine2", t("editor.general.boot2"), LIMITS.bootText, null, text(LIMITS.bootText)),
-				bootImageField(g),
-				h("div", { class: "form-note" },
-					h("p", { class: "small muted" }, t("editor.general.boot_preview")),
-					preview,
-					g.bootImage ? null : h("p", { class: "small muted" }, t("editor.general.boot_preview_note")))),
-			section(t("editor.general.section_times"),
-				field("groupHang", t("editor.general.group_hang"), 3, t("editor.general.hang_help"), num(0, 255)),
-				field("privateHang", t("editor.general.private_hang"), 3, t("editor.general.hang_help"), num(0, 255))),
-			h("p", { class: "small muted" }, t("editor.general.on_radio_display_help")),
-			section(t("editor.general.section_audio"),
-				onOff("callEndTone", t("editor.general.call_end_tone")),
-				onOff("totWarnTone", t("editor.general.tot_warn_tone")),
-				onOff("batteryTone", t("editor.general.battery_tone")),
-				onOff("txDenyTone", t("editor.general.tx_deny_tone"))),
-			signalingTones(g),
-			section(t("editor.general.section_network"),
-				field("arsServer", t("editor.general.ars_server"), 8, t("editor.general.ars_server_help"), areaKey("arsServer")),
-				field("ipGateway", t("editor.general.ip_gateway"), 8, t("editor.general.ip_gateway_help"), areaKey("ipGateway"))),
-			...(modeRows.length ? [section(t("editor.general.section_modes"), ...modeRows)] : []),
-			...(keyRows.length ? [h("div", {}, ...keyRows)] : [])),
+		tabBar(pages, S.radioPage, (id) => (S.radioPage = id), t("editor.tab.radio")),
+		h("div", { class: "ed-radio-form" }, ...pageBody[S.radioPage]()),
 	];
-	if (S.conn) {
-		const p = S.conn.probe;
-		parts.push(h("h3", {}, t("editor.connected_radio")), h("dl", { class: "specs" },
-			h("dt", {}, t("editor.radio_model")), h("dd", {}, S.conn.radio.name),
-			h("dt", {}, t("editor.firmware")), h("dd", {}, p?.git || "?")));
-	}
 	return h("div", {}, ...parts);
 }
 

@@ -5,8 +5,8 @@
 // hold is listed afterwards.
 
 import { register } from "./extensions.js?v=c16ffd9bbf";
-import { importQdmr, exportQdmr, QdmrError } from "../codeplug/qdmr.js?v=b2895c9fae";
-import { datedName } from "./files.js?v=8ca57d7dc1";
+import { importQdmr, exportQdmr, QdmrError } from "../codeplug/qdmr.js?v=8bb908b2ff";
+import { datedName } from "./files.js?v=094aee924e";
 
 register({
 	saveItems(api) {

@@ -12,6 +12,7 @@ import { t3Kind, t3System } from "./mode_t3.js?v=1a101b7bc6";
 import { p25Kind, p25TrunkKind, p25System } from "./mode_p25.js?v=6276ed067d";
 import { nxdnKind, nxdnScramblerKind } from "./mode_nxdn.js?v=6276ed067d";
 import { amKind } from "./mode_am.js?v=c16ffd9bbf";
+import { dpmrKind } from "./mode_dpmr.js?v=c4ac7bbfa1";
 import { ysfKind } from "./mode_ysf.js?v=d0af9dc2fd";
 
 import { m17Kind } from "./mode_m17.js?v=e54b64a875";
@@ -30,7 +31,7 @@ export const KINDS = [
 	{ id: 3, token: "P25_TRUNK", short: "P25T", feature: "P25_TRUNK", module: p25TrunkKind },
 	{ id: 4, token: "NXDN", short: "NXDN", feature: "NXDN", module: nxdnKind },
 	{ id: 5, token: "AM", short: "AM", feature: "AM_RX", module: amKind },
-	{ id: 10, token: "DPMR", short: "dPMR", feature: "DPMR", module: { ...amKind, id: 10, feature: "DPMR" } },
+	{ id: 10, token: "DPMR", short: "dPMR", feature: "DPMR", module: dpmrKind },	// DM32-NK: the channel's own block (mode_dpmr.js)
 	{ id: 6, token: "YSF", short: "YSF", feature: "YSF", module: ysfKind },
 	{ id: 7, token: "M17", short: "M17", feature: "M17", module: m17Kind },
 	{ id: 8, token: "NXDN_SCRAMBLER", short: "NXDN-S", feature: "NXDN_SCRAMBLER", module: nxdnScramblerKind },

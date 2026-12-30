@@ -14,11 +14,12 @@ import {
 	ZONE_BITMAP, ZONE_DATA, ZONE_RECORD, CONTACTS, CONTACT_SIZE, decodeContact, encodeContact, LIST_COUNTS, LISTS,
 	LIST_SIZE, decodeList, encodeList, DTMF_CONTACTS, decodeDtmf, encodeDtmf, validDtmf, APRS_BASE, APRS_SIZE,
 	decodeAprs, encodeAprs, decodeGeneral, encodeGeneral, VFO, LUCZ,
-} from "./records.js?v=4a6f63fa1c";
+} from "./records.js?v=86b1cf7b04";
 import { parseTone } from "./fields.js?v=c16ffd9bbf";
 import { readHeader } from "./iddb.js?v=c16ffd9bbf";
 import { decodeArea, dedupe, keyValid, KEYS, RECORD_KEYS, recordValid } from "./kv.js?v=0b03c0496e";
-import { decodeModes, encodeModes, modeEntries, syncModes, setKind, removeModes, validateModes, MODE_LIMITS } from "./channelmodes.js?v=dfce712279";
+import { NK_KEYS, dpmr446Bad } from "./nk_keys.js?v=197d0c3a16";
+import { decodeModes, encodeModes, modeEntries, syncModes, setKind, removeModes, validateModes, MODE_LIMITS } from "./channelmodes.js?v=83bfb4ec47";
 
 import { encodeBootColor } from "./bootimage.js?v=e2482525d8";
 import { decodeNetworks, encodeNetworks, boundKeys, removeNetworks, validateNetworks, netMode, netAreaUse, NET_MAX } from "./networks.js";
@@ -333,6 +334,9 @@ export function validate(m, { bands = null, features = null } = {}) {
 	for (const row of areaKeys) {
 		if (!keyValid(row, g[row.name])) err("general", null, row.name, "range", { min: row.min, max: row.max });
 	}
+	for (const row of NK_KEYS) if (g[row.name] != null && !row.valid(g[row.name])) err("general", null, row.name, "nk_invalid");
+	// DM32-NK: dPMR in the PMR446 band off its 32 channels, or TX elsewhere: a warning
+	for (const c of m.channels) if (dpmr446Bad(c)) warn("channels", c, "rxHz", "nk_dpmr446");	// the user decides
 	const recKeys = RECORD_KEYS.filter((row) => g[row.name] != null);
 	for (const row of recKeys) {
 		if (!recordValid(row, g[row.name])) err("general", null, row.name, "sig_range", { hz: 3400, ms: 900 });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 lyra XE1POC
 
-import { LIMITS } from "../codeplug/records.js?v=4a6f63fa1c";
+import { LIMITS } from "../codeplug/records.js?v=86b1cf7b04";
 
 const byNumber = (a, b) => a.number - b.number;
 const LINKS = { contact: "contacts", rxList: "rxLists", aprs: "aprs", system: "systems", fallback: "channels", netNetwork: "networks" };

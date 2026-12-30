@@ -10,6 +10,7 @@ import {
 	getFreq, putFreq, getBcdId, putBcdId, getTone, putTone, getName, putName, getCoord, coordBytes, u16, put16,
 } from "./fields.js?v=c16ffd9bbf";
 import { decodeArea, getKey, getValue, getRecord, KEYS, RECORD_KEYS } from "./kv.js";
+import { NK_KEYS } from "./nk_keys.js?v=197d0c3a16";
 import { BOOT_IMAGE_KEY, bootImageValid, decodeBootColor } from "./bootimage.js?v=e2482525d8";
 
 export const LIMITS = {
@@ -395,6 +396,7 @@ export function decodeGeneral(b) {
 		...(bootColor ? { bootColor } : {}),
 		...Object.fromEntries(KEYS.map((row) => [row.name, getKey(kv, row)])),
 		...Object.fromEntries(RECORD_KEYS.map((row) => [row.name, getRecord(kv, row)])),
+		...Object.fromEntries(NK_KEYS.map((row) => [row.name, row.read(kv)])),	// DM32-NK's keys
 	};
 }
 

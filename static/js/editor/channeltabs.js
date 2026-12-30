@@ -5,12 +5,13 @@
 // per mode, each the channels of that mode with the mode's own columns (a mode module's fields, codeplug/mode_*.js).
 // Channels are reordered on All only: a mode tab shows a subset, so a move there would reorder channels it hides.
 
-import { columns } from "./views.js?v=023abcf07e";
+import { columns } from "./views.js?v=062ae90c25";
 import { channelNetworkColumns } from "./networksview.js";
 import { parseSpec, formatSpec, label } from "./modefields.js?v=c16ffd9bbf";
-import { kindRow, radioRuns } from "../codeplug/modes.js?v=d0af9dc2fd";
-import { setKind } from "../codeplug/channelmodes.js?v=dfce712279";
-import { newChannel } from "../codeplug/model.js?v=1fd60e66a2";
+import { kindRow, radioRuns } from "../codeplug/modes.js?v=051a6ea3cf";
+import { setKind } from "../codeplug/channelmodes.js?v=83bfb4ec47";
+import { newChannel } from "../codeplug/model.js?v=b2d5f1c6d6";
+import { DPMR446_FIRST, DPMR446_STEP, DPMR446_COUNT, dpmr446Index, fixedDpmr } from "../codeplug/nk_keys.js?v=197d0c3a16";
 
 // kinds: the channel kinds a tab holds (channel-modes.md 2), the first the one a new channel of the tab gets;
 // plain: a plain record's mode (kind 0)
@@ -19,12 +20,13 @@ export const CHANNEL_TABS = [
 	{ id: "dmr", plain: "dmr" },
 	{ id: "p25", kinds: [2, 3] },
 	{ id: "nxdn", kinds: [4, 8] },
+	{ id: "dpmr", kinds: [10] },	// DM32-NK: dPMR has its own tab, as the radio has its own mode
 	{ id: "ysf", kinds: [6] },
 	{ id: "m17", kinds: [7] },
 	{ id: "dstar", kinds: [9] },
 	{ id: "tetra", kinds: [12, 13] },
 	{ id: "fm", plain: "fm" },
-	{ id: "other", other: true },	// AM, DMR Tier III, dPMR: every column on All, the rest in the channel's form
+	{ id: "other", other: true },	// AM, DMR Tier III: every column on All, the rest in the channel's form
 ];
 const NAMED = new Set(CHANNEL_TABS.flatMap((x) => x.kinds ?? []));
 
@@ -111,11 +113,30 @@ export function tabColumns(tabId, m, t, opts = {}) {
 	case "dmr": return [...common, ...pick("colorCode", "timeslot", "contact", "rxList", "rxOnly"), ...net];
 	case "fm": return [...common, ...pick("bw", "rxTone", "txTone"), ...boolCols(t, [["vox", "editor.col.vox"], ["toneBurst", "editor.col.tone_burst"]]), ...pick("rxOnly")];
 	case "other": return [...pick("number", "name", "mode", "rxHz", "txHz", "power", "rxOnly")];
+	case "dpmr": return [...pick("number", "name"), dpmr446Column(t), ...pick("rxHz", "txHz", "power"), ...modeColumns(tab, t), ...pick("rxOnly")];
 	}
 	const talk = tab.id === "p25" || tab.id === "nxdn" ? pick("contact") : [];
 	const extra = tab.id === "p25" ? [softIdColumn(t)] : [];
 	const onNet = tab.id === "p25" || tab.id === "nxdn" || tab.id === "dstar" ? netOnly : [];
 	return [...common, ...modeColumns(tab, t), ...talk, ...extra, ...onNet, ...pick("rxOnly")];
+}
+
+// DM32-NK: the dPMR446 channel a dPMR channel is on, chosen from the 32 (ETSI TS 102 490). The user picks it on a new
+// channel; from then on the frequencies are fixed (views.js locks them): another channel is a new row
+export function dpmr446Column(t) {
+	const label = (n) => `${n + 1} · ${((DPMR446_FIRST + n * DPMR446_STEP) / 1e6).toFixed(6)}`;
+	return {
+		key: "dpmr446", label: t("editor.nk.dpmr446"), type: "select",
+		options: () => [[null, t("editor.nk.dpmr446_pick")], ...Array.from({ length: DPMR446_COUNT }, (_, n) => [n, label(n)])],
+		get: (r) => (dpmr446Index(r.rxHz) >= 0 ? dpmr446Index(r.rxHz) : null),
+		set: (r, v) => {
+			if (v == null || fixedDpmr(r)) return;
+			r.rxHz = r.txHz = DPMR446_FIRST + v * DPMR446_STEP;
+			if (!r.name || /^(CH|Channel|Canal) ?\d*$/i.test(r.name)) r.name = `dPMR446 CH${String(v + 1).padStart(2, "0")}`;
+		},
+		readOnly: (r) => fixedDpmr(r),
+		format: (v) => (v == null ? t("editor.nk.dpmr446_none") : label(v)),
+	};
 }
 
 function boolCols(t, list) {
