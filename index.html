@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 EA1NK -->
+<html lang="es" dir="ltr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DM32-NK CPS · flasher y editor de codeplug para la Baofeng DM-32UV</title>
+<meta name="description" content="CPS y flasher web de DM32-NK para la Baofeng DM-32UV: instala el firmware y edita canales, zonas, contactos y ajustes desde el navegador. Todo se queda en tu equipo.">
+<link rel="stylesheet" href="static/css/tokens.css">
+<link rel="stylesheet" href="static/css/site.css">
+<link rel="stylesheet" href="static/css/station.css">
+<link rel="stylesheet" href="static/css/nk.css">
+<style>
+.home { max-width: 880px; margin: 0 auto; padding: 2.5rem 1.25rem 3rem; }
+.home h1 { font: 700 1.4rem/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; margin: 0 0 .6rem; }
+.home h1::before { content: "▸ "; color: var(--accent); }
+.home .lead { color: var(--muted); max-width: 70ch; margin: 0 0 2rem; }
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.tool { display: block; padding: 1.1rem 1.2rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface);
+	color: var(--text); text-decoration: none; }
+.tool:hover { border-color: var(--accent); }
+.tool b { display: block; font: 700 .95rem/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); margin-bottom: .4rem; }
+.tool span { color: var(--muted); font-size: .85rem; }
+.notes { margin-top: 2rem; color: var(--muted); font-size: .85rem; }
+.notes li { margin: .3rem 0; }
+.lang { margin-top: 2rem; font: .8rem var(--font-mono); }
+</style>
+</head>
+<body>
+<header class="site-header">
+	<div class="wrap header-row">
+		<span class="brand"><span class="nk-logo" aria-hidden="true">NK</span><span>DM32·NK <b>CPS</b></span></span>
+		<nav class="site-nav" aria-label="Principal"><a href="flash/index.html">Flasher</a><a href="codeplug/index.html">Editor de codeplug</a></nav>
+	</div>
+</header>
+<main class="home">
+	<h1>DM32-NK para la DM-32UV</h1>
+	<p class="lead">Instala el firmware <a href="https://github.com/ea1nk/DM32-NK">DM32-NK</a> en tu Baofeng DM-32UV y edita su codeplug desde el navegador, con el cable de programación. Todo corre en tu equipo: la radio, tus copias y tus archivos no se envían a ningún sitio.</p>
+	<div class="tools">
+		<a class="tool" href="flash/index.html"><b>Flasher</b><span>Copia de seguridad, instalación y actualización del firmware: imagen normal (P25) o EU (TETRA), con la voz TETRA opcional desde el archivo de ETSI.</span></a>
+		<a class="tool" href="codeplug/index.html"><b>Editor de codeplug</b><span>Canales (también dPMR y TETRA), zonas, contactos y los ajustes de cada modo, como en la radio. Lee y escribe la radio o guarda archivos.</span></a>
+	</div>
+	<ul class="notes">
+		<li>Necesita Chrome o Edge en un ordenador (Web Serial).</li>
+		<li>Guarda siempre la copia de seguridad que ofrece el flasher antes de instalar.</li>
+		<li>Basado en el editor y el flasher de <a href="https://github.com/donttellmeimcute/dm32-web-cps-flasher">lyra XE1POC</a> y en <a href="https://github.com/radiofoundry/radiofoundry">RadioFoundry</a> (MIT). Firmware GPL-3.0-or-later.</li>
+	</ul>
+	<p class="lang">English: <a href="en/flash/index.html">Flasher</a> · <a href="en/codeplug/index.html">Codeplug editor</a></p>
+</main>
+<footer class="site-footer"><div class="wrap footer-row"><p><a href="https://github.com/ea1nk/DM32-NK-CPS">Código de esta web</a> · <a href="https://github.com/ea1nk/DM32-NK/releases">Releases del firmware</a></p></div></footer>
+</body>
+</html>

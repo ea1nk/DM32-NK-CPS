@@ -147,3 +147,21 @@ test("records read as the firmware takes them: out-of-range values normalized, s
 	assert.deepEqual(row("dstarOpts").read(at(0x000D, [3])), { opts: 3, csql: 0 });
 	for (const n of ["pocsag", "nxdnStatus", "dstarOpts"]) assert.ok(row(n).valid(row(n).read(at(row(n).keys[0], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]))), n);
 });
+
+test("TETRA voice in the browser: the tables' room found and filled, as tools/tetra_tables.py does (synthetic data)", async () => {
+	const { parseTable, tablesRoom, withTetraVoice, tablesFromArchive } = await import("../static/js/flasher/nk_tetra.js");
+	const { crc32 } = await import("../static/js/flasher/bytes.js");
+	assert.deepEqual(parseTable("static Word16 t[4] = { 1, -2, /* 9, */ 3 * 2,\n 4 };", "t", 4), [1, -2, 6, 4]);
+	const BODY = 8960, head = (crc) => { const b = new Uint8Array(16), v = new DataView(b.buffer); [0x54545443, 1, BODY, crc].forEach((x, i) => v.setUint32(4 * i, x >>> 0, true)); return b; };
+	const body = Uint8Array.from({ length: BODY }, (_, i) => i & 0xFF);
+	const block = new Uint8Array([...head(crc32(body)), ...body]);
+	const empty = new Uint8Array([...head(0xFFFFFFFF), ...new Uint8Array(BODY).fill(0xFF)]);
+	const img = new Uint8Array([...new Uint8Array(400).fill(0x11), ...empty, ...new Uint8Array(100).fill(0x22)]);
+	assert.equal(tablesRoom(img), 400);
+	const r = await withTetraVoice(img, { image: { sha256: "x" } }, block);
+	assert.deepEqual(r.image.subarray(400, 400 + block.length), block);
+	assert.equal(r.manifest.image.sha256.length, 64);
+	assert.equal(tablesRoom(r.image), 400);	// tables already there: the same place
+	assert.throws(() => tablesRoom(new Uint8Array(400 + empty.length - 1).fill(0x11)));
+	await assert.rejects(tablesFromArchive(new Uint8Array([1, 2, 3])));	// not one of ETSI's archives
+});

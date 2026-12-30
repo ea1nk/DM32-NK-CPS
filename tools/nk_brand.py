@@ -33,6 +33,19 @@ MARK = "static/css/nk.css"
 # Our own interface texts (editor.nk.*), merged into each page's translations on every run
 STRINGS = {
 	"es": {
+		"flash.task.update.text": "Instala la imagen de este sitio en una DM-32UV que ya ejecuta DM32-NK, RadioFoundry u Open25-DM32. Los canales y la calibración se mantienen.",
+		"flash.start.privacy": "Esta página no cuenta visitas ni envía nada: el firmware que elijas, tus copias de seguridad y los datos de tu radio se quedan en tu equipo.",
+		"flash.done.ready": "DM32-NK está en funcionamiento.", "flash.c7.done.ready": "DM32-NK está en funcionamiento.",
+		"flash.preset.full": "Normal · P25", "flash.preset.eu": "EU · TETRA", "flash.preset.universal": "Universal · P25 y TETRA",
+		"flash.nk.preset_missing": "Tu radio lleva la imagen {now}, que este sitio no ofrece: la que instales cambiará sus modos. Elige la variante con cuidado.",
+		"flash.nk.tetra_title": "Voz TETRA (opcional)",
+		"flash.nk.tetra_text": "Para oír la voz en TETRA, la imagen necesita las tablas del códec de ETSI, que no podemos distribuir. Descarga de ETSI el archivo de la norma EN 300 395-2 (lee antes sus condiciones) y elígelo aquí: las tablas se añaden a la imagen en tu navegador y no salen de tu ordenador. La imagen resultante es solo para tu radio.",
+		"flash.nk.tetra_link": "Archivo de ETSI (en_30039502v010303p0.zip)",
+		"flash.nk.tetra_pick": "Archivo de ETSI (.zip)",
+		"flash.nk.tetra_ready": "Tablas de voz de ETSI {edition} listas ({name}): se añaden a la imagen al descargarla.",
+		"flash.nk.tetra_bad": "No se pudieron usar las tablas: {error}",
+		"flash.nk.tetra_remove": "Quitar las tablas de voz",
+		"flash.nk.tetra_source": "{version} con la voz TETRA de ETSI {edition}",
 		"editor.nk.page_general": "General", "editor.nk.page_modes": "Modos", "editor.nk.page_keys": "Claves",
 		"editor.nk.pocsag_ric": "Mi RIC", "editor.nk.pocsag_ric_help": "Tu número de busca (0 a 2097151); 0: ninguno.",
 		"editor.nk.pocsag_to": "RIC de destino", "editor.nk.pocsag_to_help": "El busca al que se envían los avisos.",
@@ -73,6 +86,19 @@ STRINGS = {
 		"editor.problem.nk_invalid": "{field}: valor fuera de rango.",
 	},
 	"en": {
+		"flash.task.update.text": "Install this site's image on a DM-32UV that already runs DM32-NK, RadioFoundry or Open25-DM32. Its channels and calibration stay.",
+		"flash.start.privacy": "This page counts no visits and sends nothing: the firmware you select, your backups and your radio data stay on your device.",
+		"flash.done.ready": "DM32-NK is running.", "flash.c7.done.ready": "DM32-NK is running.",
+		"flash.preset.full": "Standard · P25", "flash.preset.eu": "EU · TETRA", "flash.preset.universal": "Universal · P25 and TETRA",
+		"flash.nk.preset_missing": "Your radio runs the {now} image, which this site doesn't offer: the one you install changes its modes. Pick the variant with care.",
+		"flash.nk.tetra_title": "TETRA voice (optional)",
+		"flash.nk.tetra_text": "To hear TETRA voice, the image needs ETSI's codec tables, which we may not distribute. Download the EN 300 395-2 archive from ETSI (read its terms first) and pick it here: the tables go into the image in your browser and never leave your computer. The result is for your own radio only.",
+		"flash.nk.tetra_link": "ETSI's archive (en_30039502v010303p0.zip)",
+		"flash.nk.tetra_pick": "ETSI's archive (.zip)",
+		"flash.nk.tetra_ready": "ETSI {edition} voice tables ready ({name}): they go into the image when it is downloaded.",
+		"flash.nk.tetra_bad": "The tables couldn't be used: {error}",
+		"flash.nk.tetra_remove": "Remove the voice tables",
+		"flash.nk.tetra_source": "{version} with ETSI {edition} TETRA voice",
 		"editor.nk.page_general": "General", "editor.nk.page_modes": "Modes", "editor.nk.page_keys": "Keys",
 		"editor.nk.pocsag_ric": "My RIC", "editor.nk.pocsag_ric_help": "Your pager number (0 to 2097151); 0: none.",
 		"editor.nk.pocsag_to": "Destination RIC", "editor.nk.pocsag_to_help": "The pager that pages are sent to.",
@@ -162,6 +188,22 @@ def strings(html, lang):
 	return html[:m.start(2)] + json.dumps(labels, ensure_ascii=False) + html[m.end(2):]
 
 
+DESCRIPTION = {
+	"es": "CPS y flasher web de DM32-NK para la Baofeng DM-32UV: canales, zonas, contactos y ajustes, y la instalación del firmware. Todo se queda en tu equipo.",
+	"en": "DM32-NK's web CPS and flasher for the Baofeng DM-32UV: channels, zones, contacts and settings, and installing the firmware. Everything stays on your device.",
+}
+
+
+def clean(html, lang):
+	"""What lyra's pages say of her site, on every run (idempotent): her site's addresses in the page's metadata, the
+	issues link, the description"""
+	html = re.sub(r'\s*<meta property="og:url" content="https://donttellmeimcute[^"]*">', "", html)
+	html = re.sub(r'\s*<link rel="(?:alternate|canonical)"[^>]*href="https://donttellmeimcute[^"]*">', "", html)
+	html = html.replace("https://github.com/donttellmeimcute/DM32-nxdn-p25/issues", "https://github.com/ea1nk/DM32-NK/issues")
+	html = re.sub(r'(<meta (?:name="description"|property="og:description") content=")[^"]*(")', lambda m: m[1] + DESCRIPTION[lang] + m[2], html)
+	return html
+
+
 def stamp(html):
 	"""Version our files' links by content (?v=), so a browser fetches them again after a change."""
 	for f in ("static/css/nk.css", "static/js/nk.js"):
@@ -218,7 +260,7 @@ def main():
 		done = MARK in html
 		if not done:
 			html = brand(html, lang)
-		p.write_text(stamp(strings(html, lang)))
+		p.write_text(stamp(strings(clean(html, lang), lang)))
 		print(f"{name}: {'texts' if done else 'done'}")
 	versions()
 

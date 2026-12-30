@@ -1,3 +1,14 @@
+DM32-NK CPS — the web flasher and codeplug editor of the DM32-NK firmware for the Baofeng DM-32UV
+https://github.com/ea1nk/DM32-NK-CPS
+
+Based on lyra XE1POC's DM32 Web CPS & Flasher (below), MIT. Modified in 2026 by EA1NK: DM32-NK's look and name;
+the Radio tab in pages; DM32-NK's codeplug settings and dPMR channels; the flasher installs DM32-NK's release images
+(downloaded from github.com/ea1nk/DM32-NK, never stored in this repository), adds ETSI's TETRA voice tables from the
+archive the user picks (in the browser: static/js/flasher/nk_tetra.js, GPL-3.0-or-later, a port of the firmware's
+tools/tetra_tables.py by the M17Forge contributors), offers only the DM-32UV and sends nothing anywhere.
+ETSI's tables are not in this repository nor in any image it publishes.
+
+----------------------------------------------------------------------------------------------------------------------
 DM32 Web CPS & Flasher — Open25-DM32 (P25 / NXDN)
 https://github.com/donttellmeimcute/dm32-web-cps-flasher
 

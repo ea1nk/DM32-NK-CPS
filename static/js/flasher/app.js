@@ -20,6 +20,7 @@
 import { supportAfterSuccess } from "../support.js?v=10ba9525e4";
 import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js?v=c16ffd9bbf";
 import { unzip } from "./zip.js?v=c16ffd9bbf";
+import { tablesFromArchive, withTetraVoice, hasTetra, ETSI_URL } from "./nk_tetra.js?v=ea6712ba5d";
 import * as stockfw from "./stockfw.js?v=c16ffd9bbf";
 import { openVendorFile, describe as describeVendorFile, analysisCandidate, offerFile, logId, whyNot } from "./vendorfile.js?v=c16ffd9bbf";
 import { pickProblem, errorProblem, vendorContext, supportedFiles, foldSupported, keepNote, nowFor, nowChoice, OFFER } from "./explain.js?v=c16ffd9bbf";
@@ -59,7 +60,7 @@ import * as crumbs from "./trail.js?v=c16ffd9bbf";
 import { missingApi, kitPanel, kitLine } from "./manual.js?v=c16ffd9bbf";
 import { showBetaNotice } from "./beta.js?v=c16ffd9bbf";
 import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js?v=c16ffd9bbf";
-import { availableModules, customFirmwareRelease, isStandardPreset, localBuildCommand, moduleEnabled, moduleMissingDependency, moduleOmissions } from "./custommodes.js?v=8d01b5d2f8";
+import { availableModules, customFirmwareRelease, isStandardPreset, localBuildCommand, moduleEnabled, moduleMissingDependency, moduleOmissions } from "./custommodes.js?v=b1216f8934";
 import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js?v=c16ffd9bbf";
 import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js?v=c16ffd9bbf";
 import { toSerial, CLICK_WAIT_MS } from "./netmode.js?v=c16ffd9bbf";
@@ -392,15 +393,13 @@ const backend = () => backendOf(S.radio);
 // A radio without a display: what the page tells the user to look at can't be its screen
 const noScreen = () => hasNoScreen(S.radio);
 
-const SYNCED_RELEASE_ROOT = "https://raw.githubusercontent.com/donttellmeimcute/dm32-web-cps-flasher/main/";
-
 async function loadReleaseCatalog(fresh = false) {
-	// The sync workflow updates the Git branch before a Pages deployment can serve the same firmware files.
-	const roots = [ROOT, SYNCED_RELEASE_ROOT];
+	// DM32-NK: only this site's catalog (tools/nk_firmware.py writes it), never lyra's repository
+	const roots = [ROOT];
 	const catalogs = await Promise.allSettled(roots.map(async (releaseRoot) => {
 		const query = fresh ? `?check=${Date.now()}` : "";
 		const res = await fetch(`${releaseRoot}data/releases.json${query}`, {
-			cache: fresh || releaseRoot === SYNCED_RELEASE_ROOT ? "no-store" : "default",
+			cache: fresh ? "no-store" : "default",
 			signal: AbortSignal.timeout(4500),
 		});
 		if (!res.ok) throw new Error(`releases.json: HTTP ${res.status}`);
@@ -423,7 +422,8 @@ async function loadData() {
 	// repository texts in the page's language where the catalog overrides them (feature.<SWITCH>.*, variant.<id>.*)
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
-	return { radios: radios.radios, features: feats, groups: features.groups, reported: features.reported || [],
+	// DM32-NK: only radios the flasher can write (the editor's catalog also lists the DM-36, without flash data)
+	return { radios: radios.radios.filter((r) => r.flash), features: feats, groups: features.groups, reported: features.reported || [],
 		variants: vars, fb, site, ...catalog };
 }
 
@@ -992,13 +992,12 @@ async function connectForUpdate(status) {
 	S.current = currentBuild(p, r, S.data.releases.filter((x) => x.board === r.id), S.data.reported, record);
 	S.decided = {};
 	planUpdate(S.current, S.selection, S.decided);
-	if (p.version?.preset === "custom") {
-		S.firmwarePreset = "custom";
-		S.omittedModules = moduleOmissions(S.current.off, p.features);
-	} else {
-		S.firmwarePreset = S.current.preset || "full";
-		if (!firmwareReleases().some((r) => firmwarePresetId(r) === S.firmwarePreset)) S.firmwarePreset = "full";
-	}
+	// DM32-NK: no custom builds here; the radio's own image when this site has it, else the plain one with a warning
+	// (S.nkMissing: the image the radio runs, which an update would replace by another set of modes)
+	const want = nkPresetOf(p) ?? (p.version?.preset === "custom" ? null : S.current.preset) ?? "full";
+	const have = firmwareReleases().some((r) => firmwarePresetId(r) === want);
+	S.firmwarePreset = have ? want : "full";
+	S.nkMissing = have ? null : want;
 	S.editBuild = false;
 	diag.note("update: radio", { board: p.board, git: p.git, git_time: p.version?.git_time ?? null, said: p.version?.preset ?? null,
 		start: p.version?.start ?? null, record: record ? (record.from_update ? "update" : "yes") : "no", build: S.current.kind,
@@ -1123,7 +1122,7 @@ function updateView() {
 			h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.update.radio")), h("dd", {}, S.radio.name),
 				h("dt", {}, t("flash.update.version")), h("dd", {}, t("flash.update.from_to", { from: firmwareName(p.version), to: updateVersion() }))),
-			firmwarePresetPicker(draw), custom ? customFirmwareOptions(draw) : null, backup, backupPanel, image, status));
+			firmwarePresetPicker(draw), nkTetraPicker(draw), custom ? customFirmwareOptions(draw) : null, backup, backupPanel, image, status));
 		const busy = building && !S.build.error;
 		const go = async () => {
 			if (!S.firmware && custom && !selectedFirmwareRelease()) return;
@@ -1143,12 +1142,13 @@ function updateView() {
 // install and backup: the radio
 
 function radioView() {
-	const list = h("div", { class: "choice-grid" }, S.data.radios.map((r) => {
+	// DM32-NK: our images are for the DM-32UV only
+	const list = h("div", { class: "choice-grid" }, S.data.radios.filter((r) => r.id === "dm32").map((r) => {
 		const ok = available(r, S.task === "backup" ? "backup" : "install");
 		return h("button", { class: "choice", type: "button", "aria-pressed": String(S.radio?.id === r.id), disabled: !ok,
 			onclick: () => { selectRadio(r); next(); } },
 		h("img", { src: ROOT + r.image, alt: "" }), h("strong", {}, r.name),
-		h("span", { class: "small muted" }, r.also.join(", ")),
+		h("span", { class: "small muted" }, (r.also ?? []).join(", ")),
 		h("span", { class: "small" }, ok ? t(`status.${r.status}`) : t("flash.radio.not_yet")),
 		...variantLines(r));
 	}));
@@ -1210,15 +1210,60 @@ function selectRadio(r) {
 // ---------------------------------------------------------------------------------------------------------------
 // install: the build (variant, a la carte)
 
-const firmwarePresetId = (release) => release.variant || "full";
+// DM32-NK: which of our images a radio runs, by the modes it reports (every image says variant "full"): TETRA and P25
+// the universal one, TETRA alone the EU one, else the plain one; null for a radio that reports no features
+function nkPresetOf(probe) {
+	const on = new Set(String(probe?.features ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+	if (!on.size) return null;
+	return on.has("TETRA") ? (on.has("P25") ? "universal" : "eu") : "full";
+}
+// DM32-NK: each image of a release is a choice of its own (preset: full P25, eu TETRA, universal), all variant "full"
+const firmwarePresetId = (release) => release.preset || release.variant || "full";
 const firmwareReleases = () => S.data.releases.filter((r) => r.board === S.radio.id);
 function selectedFirmwareRelease() {
 	if (S.firmwarePreset !== "custom") return firmwareReleases().find((r) => firmwarePresetId(r) === S.firmwarePreset);
 	return customFirmwareRelease(firmwareReleases(), S.omittedModules);
 }
 
+// DM32-NK: TETRA voice. The user picks ETSI's EN 300 395-2 archive; its tables go into the downloaded TETRA image in
+// the browser (nk_tetra.js), the manifest's SHA-256 with them. Never stored, never sent: ETSI's, for the user's radio
+async function nkApplyTetra() {
+	const f = S.firmware;
+	if (!f?.base || !S.nkTetra) return;
+	const r = await withTetraVoice(f.base.image, f.base.manifest, S.nkTetra.block);
+	Object.assign(f, { image: r.image, manifest: r.manifest, source: t("flash.nk.tetra_source", { version: r.manifest.version, edition: S.nkTetra.edition }) });
+}
+
+function nkTetraPicker(redraw) {
+	const missing = S.nkMissing && S.firmwarePreset !== S.nkMissing
+		? notice(t("flash.nk.preset_missing", { now: tOr(`flash.preset.${S.nkMissing}`, S.nkMissing) }), "warn") : null;
+	if (!hasTetra(selectedFirmwareRelease())) return missing;
+	const status = S.nkTetra ? notice(t("flash.nk.tetra_ready", { edition: S.nkTetra.edition, name: S.nkTetra.name }), "ok")
+		: S.nkTetraError ? notice(S.nkTetraError, "bad") : null;
+	return h("details", { class: "small", open: !!S.nkTetra || !!S.nkTetraError },
+		h("summary", {}, t("flash.nk.tetra_title")),
+		h("p", {}, t("flash.nk.tetra_text"), " ", h("a", { href: ETSI_URL, target: "_blank", rel: "noopener" }, t("flash.nk.tetra_link"))),
+		S.nkTetra ? button(t("flash.nk.tetra_remove"), () => {
+			S.nkTetra = null;
+			if (S.firmware?.base) Object.assign(S.firmware, { image: S.firmware.base.image, manifest: S.firmware.base.manifest,
+				source: t("flash.fw.source", { version: S.firmware.base.manifest.version }) });
+			redraw();
+		}, { quiet: true }) : filePicker(t("flash.nk.tetra_pick"), ".zip", async (f) => {
+			try {
+				S.nkTetra = { ...(await tablesFromArchive(f.data)), name: f.name };
+				S.nkTetraError = null;
+				await nkApplyTetra();
+			} catch (e) {
+				S.nkTetra = null;
+				S.nkTetraError = t("flash.nk.tetra_bad", { error: e.message });
+			}
+			redraw();
+		}),
+		status, missing);
+}
+
 function firmwarePresetPicker(redraw) {
-	const presets = [...new Set([...firmwareReleases().map(firmwarePresetId).filter(isStandardPreset), "custom"])];
+	const presets = [...new Set(firmwareReleases().map(firmwarePresetId).filter(isStandardPreset))];	// DM32-NK: no custom builds
 	return h("label", { class: "form-row" },
 		h("span", {}, t("flash.preset.label")),
 		h("select", { disabled: !!S.build && !S.build.error, onchange: (e) => {
@@ -1266,7 +1311,7 @@ function customFirmwareOptions(redraw) {
 	const own = h("details", { class: "small", open: !precompiled },
 		h("summary", {}, t("flash.build.self_title")),
 		h("p", {}, t("flash.preset.custom_help"), " ",
-			h("a", { href: "https://github.com/donttellmeimcute/DM32-nxdn-p25#compilar" }, t("flash.preset.instructions"))),
+			h("a", { href: "https://github.com/ea1nk/DM32-NK" }, t("flash.preset.instructions"))),
 		h("pre", {}, h("code", {}, cmd)), ownFirmwareFields(redraw));
 	return h("div", {},
 		h("fieldset", {}, h("legend", {}, t("flash.preset.modules")), controls),
@@ -1294,7 +1339,7 @@ function buildView() {
 			: busy ? h("p", { class: "muted", role: "status" }, spinner(), S.build.text)
 			: S.sim && !custom ? h("p", { class: "small muted" }, t("flash.sim.image")) : null;
 		wrap.replaceChildren(panel(t("flash.fw.title"),
-			firmwarePresetPicker(draw),
+			firmwarePresetPicker(draw), nkTetraPicker(draw),
 			custom ? customFirmwareOptions(draw) : rel ? h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.fw.version")), h("dd", {}, (rel.name || rel.version)),
 				h("dt", {}, t("flash.fw.size")), h("dd", {}, t("flash.fw.kb", { n: Math.round(rel.size / 1024) })),
@@ -1391,10 +1436,20 @@ async function requestBuild(redraw) {
 		};
 		const [m, img] = await Promise.all([get(rel.manifest).then((r) => r.json()),
 			get(rel.image).then((r) => r.arrayBuffer()).then((x) => new Uint8Array(x))]);
-		if (m.image?.sha256 !== rel.sha256 || firmwarePresetId(m) !== firmwarePresetId(rel))
+		if (m.image?.sha256 !== rel.sha256 || (m.variant || "full") !== (rel.variant || "full") || m.version !== rel.version)
 			throw new Error(`${rel.manifest} is not the manifest releases.json lists`);
 		await verify(m, img, fb(), S.board.id);
-		S.firmware = { manifest: m, image: img, source: t("flash.fw.source", { version: m.version }), origin: "release", variant: m.variant || "full" };
+		S.firmware = { manifest: m, image: img, source: t("flash.fw.source", { version: m.version }), origin: "release", variant: m.variant || "full",
+			base: { manifest: m, image: img } };
+		if (S.nkTetra && hasTetra(rel)) {
+			// the tables failing to go in leave the verified image as it is, without voice
+			try {
+				await nkApplyTetra();
+			} catch (e) {
+				S.nkTetra = null;
+				S.nkTetraError = t("flash.nk.tetra_bad", { error: e.message });
+			}
+		}
 		S.build = null;
 	} catch (e) {
 		if (S.build?.selection === key) S.build.error = { text: t("flash.fw.unavailable", { error: errorText(e) }), rec: diag.currentError() };

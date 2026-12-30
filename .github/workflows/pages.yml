@@ -1,0 +1,51 @@
+# The site on GitHub Pages: the editor and the flasher as they are in the repository, with the images of DM32-NK's
+# latest release (tools/nk_firmware.py downloads and checks them; they are never committed). Runs on every push, by
+# hand, once a day (a new release shows up within a day) and when DM32-NK's release workflow says so.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"
+  repository_dispatch:
+    types: [dm32-nk-release]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: DM32-NK's latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/nk_firmware.py
+      - name: Tests
+        run: node --test tests/*.mjs
+      - name: Site
+        run: |
+          mkdir _site
+          cp -r index.html codeplug en flash static data firmware manifest.webmanifest LICENSE NOTICE _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
