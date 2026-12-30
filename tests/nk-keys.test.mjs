@@ -28,15 +28,15 @@ test("POCSAG: set, written as its own key only, read back", () => {
 	const m = decode(img);
 	m.general = { ...m.general, pocsag: { ric: 2097151, to: 1234567, rate: 2, fn: 0 } };
 	const out = encode(m);
-	assert.deepEqual([...getValue(entries(out), 0x0011)], [0x1F, 0xFF, 0xFF, 0x12, 0xD6, 0x87, 2, 0]);
+	assert.deepEqual([...getValue(entries(out), 0x3005)], [0x1F, 0xFF, 0xFF, 0x12, 0xD6, 0x87, 2, 0]);
 	const before = new Map(entries(img).map((e) => [e.key, [...e.value]]));
 	const after = new Map(entries(out).map((e) => [e.key, [...e.value]]));
-	for (const [k, v] of after) if (k !== 0x0011) assert.deepEqual(v, before.get(k), `key 0x${k.toString(16)}`);
+	for (const [k, v] of after) if (k !== 0x3005) assert.deepEqual(v, before.get(k), `key 0x${k.toString(16)}`);
 	assert.deepEqual(decode(out).general.pocsag, { ric: 2097151, to: 1234567, rate: 2, fn: 0 });
 	// cleared: the key goes, the radio keeps its own
 	const m2 = decode(out);
 	m2.general = { ...m2.general, pocsag: null };
-	assert.equal(getValue(entries(encode(m2)), 0x0011), null);
+	assert.equal(getValue(entries(encode(m2)), 0x3005), null);
 });
 
 // Set a value, encode, and return the area's entries and the model read back
@@ -54,10 +54,10 @@ const changedKeys = (before, after) => {
 
 test("NXDN status, D-STAR suffix and options, M17 text, dPMR: bytes as the firmware stores them", () => {
 	const cases = [
-		["nxdnStatus", { opts: 1, status: 42, unit: 0x1234 }, 0x000F, [1, 42, 0x12, 0x34]],
+		["nxdnStatus", { opts: 1, status: 42, unit: 0x1234 }, 0x3003, [1, 42, 0x12, 0x34]],
 		["dstarSuffix", "ID92", 0x000B, [0x49, 0x44, 0x39, 0x32]],
-		["dstarOpts", { opts: 0x0B, csql: 17 }, 0x000D, [0x0B, 17]],
-		["m17Text", "EA1NK DM-32UV", 0x0010, [...Buffer.from("EA1NK DM-32UV")]],
+		["dstarOpts", { opts: 0x0B, csql: 17 }, 0x3001, [0x0B, 17]],
+		["m17Text", "EA1NK DM-32UV", 0x3004, [...Buffer.from("EA1NK DM-32UV")]],
 		["dpmr", { csf: true, code: 5, own: 2140001, dst: 255 }, 0x0A0A, [1, 1, 5, 0x61, 0xA7, 0x20, 0xFF, 0, 0]],
 	];
 	for (const [name, value, key, bytes] of cases) {
@@ -71,7 +71,7 @@ test("NXDN status, D-STAR suffix and options, M17 text, dPMR: bytes as the firmw
 test("D-STAR messages: the memories and the message sent, together", () => {
 	const texts = ["CQ DE EA1NK", "QRV 434.425", "", "", ""];
 	const { before, after, back } = roundTrip("dstarMsgs", { active: 1, texts });
-	const msgs = getValue(after, 0x000C);
+	const msgs = getValue(after, 0x3000);
 	assert.equal(msgs.length, 102);
 	assert.deepEqual([msgs[0], msgs[1]], [1, 1]);
 	assert.equal(Buffer.from(msgs.subarray(22, 33)).toString(), "QRV 434.425");
@@ -82,7 +82,7 @@ test("D-STAR messages: the memories and the message sent, together", () => {
 	m.general = { ...m.general, dstarMsgs: { active: 0xFF, texts } };
 	const out = entries(encode(m));
 	assert.equal(getValue(out, 0x0A09), null);
-	assert.ok(getValue(out, 0x000C));
+	assert.ok(getValue(out, 0x3000));
 	assert.ok(before);
 });
 
@@ -140,11 +140,11 @@ test("records read as the firmware takes them: out-of-range values normalized, s
 	const { NK_KEYS } = await import("../static/js/codeplug/nk_keys.js");
 	const row = (n) => NK_KEYS.find((r) => r.name === n);
 	const at = (key, bytes) => [{ key, value: Uint8Array.from(bytes) }];
-	assert.deepEqual(row("pocsag").read(at(0x0011, [0xFF, 0xFF, 0xFF, 0, 0, 5, 9, 7])), { ric: 0, to: 5, rate: 1, fn: 3 });
-	assert.deepEqual(row("nxdnStatus").read(at(0x000F, [1, 2, 0, 0])), { opts: 1, status: 2, unit: 1 });
-	assert.deepEqual(row("nxdnStatus").read(at(0x000F, [1, 2, 0xFF, 0xFF])), { opts: 1, status: 2, unit: 1 });
-	assert.deepEqual(row("dstarOpts").read(at(0x000D, [3, 0xFF])), { opts: 3, csql: 0 });
-	assert.deepEqual(row("dstarOpts").read(at(0x000D, [3])), { opts: 3, csql: 0 });
+	assert.deepEqual(row("pocsag").read(at(0x3005, [0xFF, 0xFF, 0xFF, 0, 0, 5, 9, 7])), { ric: 0, to: 5, rate: 1, fn: 3 });
+	assert.deepEqual(row("nxdnStatus").read(at(0x3003, [1, 2, 0, 0])), { opts: 1, status: 2, unit: 1 });
+	assert.deepEqual(row("nxdnStatus").read(at(0x3003, [1, 2, 0xFF, 0xFF])), { opts: 1, status: 2, unit: 1 });
+	assert.deepEqual(row("dstarOpts").read(at(0x3001, [3, 0xFF])), { opts: 3, csql: 0 });
+	assert.deepEqual(row("dstarOpts").read(at(0x3001, [3])), { opts: 3, csql: 0 });
 	for (const n of ["pocsag", "nxdnStatus", "dstarOpts"]) assert.ok(row(n).valid(row(n).read(at(row(n).keys[0], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]))), n);
 });
 
@@ -164,4 +164,38 @@ test("TETRA voice in the browser: the tables' room found and filled, as tools/te
 	assert.equal(tablesRoom(r.image), 400);	// tables already there: the same place
 	assert.throws(() => tablesRoom(new Uint8Array(400 + empty.length - 1).fill(0x11)));
 	await assert.rejects(tablesFromArchive(new Uint8Array([1, 2, 3])));	// not one of ETSI's archives
+});
+
+test("keys moved to 0x3000: an old key of ours is read and moved on save, one of lyra's options is left alone", async () => {
+	const { NK_KEYS } = await import("../static/js/codeplug/nk_keys.js");
+	const { setValue } = await import("../static/js/codeplug/kv.js");
+	const row = (n) => NK_KEYS.find((r) => r.name === n);
+	const v = (bytes) => Uint8Array.from(bytes);
+	// a radio with firmware from before the move: DM32-NK's values at the old keys
+	const old = [
+		{ key: 0x000D, value: v([0x19, 23]) }, { key: 0x000F, value: v([1, 5, 0x07, 0xD1]) },
+		{ key: 0x0010, value: v([...Buffer.from("HOLA")]) }, { key: 0x0011, value: v([0x1E, 0x84, 0xF8, 0x1E, 0x84, 0xF9, 1, 3]) },
+	];
+	assert.deepEqual(row("dstarOpts").read(old), { opts: 0x19, csql: 23 });
+	assert.deepEqual(row("nxdnStatus").read(old), { opts: 1, status: 5, unit: 2001 });
+	assert.equal(row("m17Text").read(old), "HOLA");
+	assert.deepEqual(row("pocsag").read(old), { ric: 2000120, to: 2000121, rate: 1, fn: 3 });
+	const w = row("m17Text").write("ADIOS", old);
+	assert.deepEqual([...w.get(0x3004)], [...Buffer.from("ADIOS")]);
+	assert.deepEqual([...w.get(0x0010)], [...Buffer.from("ADIOS")]);	// the old firmware still sees it
+	assert.deepEqual([...row("m17Text").clear(old)].map(([k]) => k).sort((a, b) => a - b), [0x0010, 0x3004]);
+	// lyra's options at those numbers: splash seconds, FM busy, TMO lock, a printable quick message
+	const lyra = [
+		{ key: 0x000D, value: v([5]) }, { key: 0x000F, value: v([1]) }, { key: 0x0010, value: v([1]) },
+		{ key: 0x0011, value: v([...Buffer.from("QRV 2M!!")]) },
+	];
+	for (const n of ["dstarOpts", "nxdnStatus", "m17Text", "pocsag"]) assert.equal(row(n).read(lyra), null, n);
+	assert.equal(row("m17Text").write("X", lyra).has(0x0010), false);	// hers stays
+	assert.equal(row("m17Text").clear(lyra).has(0x0010), false);
+	// an old value of ours wins over a new one, as the firmware moves it over
+	const both = setValue(old, 0x3004, v([...Buffer.from("NUEVO")]));
+	assert.equal(row("m17Text").read(both), "HOLA");
+	// a radio already moved: only the new key, written alone
+	const moved = [{ key: 0x3004, value: v([...Buffer.from("HOLA")]) }];
+	assert.deepEqual([...row("m17Text").write("X", moved).keys()], [0x3004]);
 });

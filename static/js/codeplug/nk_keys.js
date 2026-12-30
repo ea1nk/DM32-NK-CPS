@@ -46,6 +46,38 @@ function text(key, max) {
 	};
 }
 
+// DM32-NK's keys moved from 0x000C-0x0011 to 0x3000-0x3005 (lyra's options took the old numbers; the firmware's
+// codeplug_nk_migrate). An old value with DM32-NK's layout means a radio with firmware from before the move: the row reads
+// it (over a new one, as the firmware moves it over), and writes the value to both keys, so that firmware still sees it
+// and the new one moves it at its first start; clearing takes both away. A value of lyra's options there is never touched
+function moved(row, old, ours) {
+	const key = row.keys[0];
+	const { read, write } = row;	// the row's own, before this replaces them
+	const oldOurs = (entries) => { const v = getValue(entries, old); return v && ours(v) ? v : null; };
+	// the entries as the row expects them: the old value of ours under the new key
+	const view = (entries) => (oldOurs(entries) ? [{ key, value: oldOurs(entries) }, ...entries.filter((e) => e.key !== key)] : entries);
+	return {
+		...row,
+		read: (entries) => read(view(entries)),
+		write(value, entries) {
+			const map = write(value, view(entries));
+			if (oldOurs(entries)) map.set(old, map.get(key));
+			return map;
+		},
+		clear: (entries) => {
+			const map = new Map(row.keys.map((k) => [k, null]));
+			return oldOurs(entries) ? map.set(old, null) : map;
+		},
+	};
+}
+const OLD = {	// the old key and DM32-NK's layout there (codeplug_kv.c codeplug_nk_migrate)
+	dstarMsgs: [0x000C, (v) => v.length === 102 && v[0] === 1],
+	dstarOpts: [0x000D, (v) => v.length === 2],
+	nxdnStatus: [0x000F, (v) => v.length === 4],
+	m17Text: [0x0010, (v) => v.length >= 1 && v.length <= 52 && v.every((c) => c >= 0x20 && c <= 0x7E)],
+	pocsag: [0x0011, (v) => v.length === 8 && v[0] < 0x20],
+};
+
 export const POCSAG_RIC_MAX = 2097151;	// 21 bits (radio_pocsag.h RADIO_POCSAG_RIC_MAX)
 export const POCSAG_RATES = [512, 1200, 2400];	// rate 0, 1, 2
 export const POCSAG_FNS = ["A", "B", "C", "D"];	// function 0..3: A numeric, D text
@@ -61,12 +93,12 @@ export const M17_TEXT_LEN = 52;		// m17_engine.h
 export const DPMR_ID_MAX = 9999999;	// dpmr_codeplug.c: an address above it reads as none
 export const DPMR_CODE_AUTO = 0xFF;
 
-const DSTAR_MSGS_KEY = 0x000C, DSTAR_MESSAGE_KEY = 0x0A00 + 9;	// the memories; the message sent (dstar_codeplug.h)
+const DSTAR_MSGS_KEY = 0x3000, DSTAR_MESSAGE_KEY = 0x0A00 + 9;	// the memories; the message sent (dstar_codeplug.h)
 const DSTAR_MSGS_LEN = 2 + DSTAR_MSG_MEMS * DSTAR_MESSAGE_CHARS;
 
 export const NK_KEYS = [
 	// CODEPLUG_KEY_POCSAG (radio_pocsag.c): our RIC, the destination's (u24 big-endian each), the rate, the function
-	{ name: "pocsag", ...record(0x0011, 8,
+	{ name: "pocsag", ...record(0x3005, 8,
 		// read as radio_pocsag_set_settings takes it: a number past 21 bits none, an unknown rate 1200, a function D
 		(v) => ({ ric: u24be(v, 0) <= POCSAG_RIC_MAX ? u24be(v, 0) : 0, to: u24be(v, 3) <= POCSAG_RIC_MAX ? u24be(v, 3) : 0,
 			rate: v[6] < POCSAG_RATES.length ? v[6] : 1, fn: Math.min(v[7], POCSAG_FNS.length - 1) }),
@@ -74,7 +106,7 @@ export const NK_KEYS = [
 		(p) => isInt(p.ric, 0, POCSAG_RIC_MAX) && isInt(p.to, 0, POCSAG_RIC_MAX) &&
 			isInt(p.rate, 0, POCSAG_RATES.length - 1) && isInt(p.fn, 0, POCSAG_FNS.length - 1)) },
 	// CODEPLUG_KEY_NXDN_STATUS (radio_nxdn.c): options, our status, the unit a radio check goes to (u16 big-endian)
-	{ name: "nxdnStatus", ...record(0x000F, 4,
+	{ name: "nxdnStatus", ...record(0x3003, 4,
 		// radio_nxdn_set_status_opts: a unit out of range is 1
 		(v) => ({ opts: v[0], status: v[1], unit: ((v[2] << 8) | v[3]) >= 1 && ((v[2] << 8) | v[3]) <= NXDN_UNIT_MAX ? (v[2] << 8) | v[3] : 1 }),
 		(p, b) => { b[0] = p.opts; b[1] = p.status; b[2] = p.unit >> 8; b[3] = p.unit & 0xFF; },
@@ -82,7 +114,7 @@ export const NK_KEYS = [
 	// CODEPLUG_KEY_DSTAR_SUFFIX (dstar_codeplug.h): up to four printable bytes after MYCALL
 	{ name: "dstarSuffix", ...text(0x000B, DSTAR_SUFFIX_CHARS) },
 	// CODEPLUG_KEY_DSTAR_OPTS (radio_dstar.c): the options, then the CSQL code (a one-byte record has none: 00)
-	{ name: "dstarOpts", ...record(0x000D, 2,
+	{ name: "dstarOpts", ...record(0x3001, 2,
 		(v) => ({ opts: v[0], csql: v.length > 1 && v[1] < 100 ? v[1] : 0 }),	// radio_dstar_set_csql_code: 00 past 99
 		(p, b) => { b[0] = p.opts; b[1] = p.csql; },
 		(p) => isInt(p.opts, 0, 255) && isInt(p.csql, 0, 99), 1) },
@@ -117,7 +149,7 @@ export const NK_KEYS = [
 			Array.isArray(p.texts) && p.texts.length === DSTAR_MSG_MEMS && p.texts.every((t) => printable(t, DSTAR_MESSAGE_CHARS)),
 	},
 	// CODEPLUG_KEY_M17_TEXT (radio_m17.c): the text our calls carry in their META, up to 52 printable characters
-	{ name: "m17Text", ...text(0x0010, M17_TEXT_LEN) },
+	{ name: "m17Text", ...text(0x3004, M17_TEXT_LEN) },
 	// dPMR's radio-wide record (0x0A00 + kind 10, dpmr_codeplug.c dpmr_wide_*): version 1, flags (CSF), the channel
 	// code (0xFF automatic), our address and the destination (u24 little-endian each)
 	{ name: "dpmr", ...record(0x0A00 + 10, 9,
@@ -139,5 +171,7 @@ export const fixedDpmr = (c) => c?.kind === 10 && dpmr446Index(c.rxHz) >= 0;
 // In the PMR446 band (446.0 to 446.2 MHz) but off a dPMR446 channel, or transmitting on another frequency
 export const dpmr446Bad = (c) => c?.kind === 10 && c.rxHz >= 446000000 && c.rxHz <= 446200000 &&
 	(dpmr446Index(c.rxHz) < 0 || (!c.rxOnly && c.txHz !== c.rxHz));
+
+for (const row of NK_KEYS) if (OLD[row.name]) Object.assign(row, moved(row, ...OLD[row.name]));
 
 export const nkSame = (a, b) => a === b || (a != null && b != null && JSON.stringify(a) === JSON.stringify(b));

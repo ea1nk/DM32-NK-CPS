@@ -7,14 +7,14 @@
 
 import { h, button } from "../flasher/dom.js?v=c16ffd9bbf";
 import { parseFreq, parseTone, mhz } from "../codeplug/fields.js?v=c16ffd9bbf";
-import { LIMITS, POWER_NAMES, DMR_PRIV, FM_SQUELCH_OPEN } from "../codeplug/records.js?v=86b1cf7b04";
-import { refNumber, listenBand, applyLowFm } from "../codeplug/model.js?v=b2d5f1c6d6";
+import { LIMITS, POWER_NAMES, DMR_PRIV, FM_SQUELCH_OPEN } from "../codeplug/records.js?v=4e57e9572d";
+import { refNumber, listenBand, applyLowFm } from "../codeplug/model.js?v=28fd135e62";
 import { keyValid } from "../codeplug/kv.js?v=0b03c0496e";
 import { kindRow, kindName, offeredKinds } from "../codeplug/modes.js?v=051a6ea3cf";
-import { KEY_ALGS, validKeyHex, setKind } from "../codeplug/channelmodes.js?v=83bfb4ec47";
+import { KEY_ALGS, validKeyHex, setKind } from "../codeplug/channelmodes.js?v=a0ca0b8f9e";
 import { specField } from "./modefields.js?v=c16ffd9bbf";
 import { networkColumns, channelNetworkColumns, channelNetworkFields, networksShown } from "./networksview.js";
-import { fixedDpmr } from "../codeplug/nk_keys.js?v=197d0c3a16";
+import { fixedDpmr } from "../codeplug/nk_keys.js?v=b022ecb99f";
 
 // --- Parsers shared by the columns and the forms ---
 
