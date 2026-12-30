@@ -41,6 +41,7 @@ STRINGS = {
 		"flash.done.ready": "DM32-NK está en funcionamiento.", "flash.c7.done.ready": "DM32-NK está en funcionamiento.",
 		"flash.preset.full": "Normal · P25", "flash.preset.eu": "EU · TETRA", "flash.preset.universal": "Universal · P25 y TETRA",
 		"flash.nk.preset_missing": "Tu radio lleva la imagen {now}, que este sitio no ofrece: la que instales cambiará sus modos. Elige la variante con cuidado.",
+		"flash.beta.title": "Versión de prueba {ref}.", "flash.beta.text": "Esta página instala una compilación que aún no está publicada.", "flash.beta.link": "Volver a la versión publicada",
 		"flash.nk.tetra_title": "Voz TETRA (opcional)",
 		"flash.nk.tetra_text": "Para oír la voz en TETRA, la imagen necesita las tablas del códec de ETSI, que no podemos distribuir. Descarga de ETSI el archivo de la norma EN 300 395-2 (lee antes sus condiciones) y elígelo aquí: las tablas se añaden a la imagen en tu navegador y no salen de tu ordenador. La imagen resultante es solo para tu radio.",
 		"flash.nk.tetra_link": "Archivo de ETSI (en_30039502v010303p0.zip)",
@@ -94,6 +95,7 @@ STRINGS = {
 		"flash.done.ready": "DM32-NK is running.", "flash.c7.done.ready": "DM32-NK is running.",
 		"flash.preset.full": "Standard · P25", "flash.preset.eu": "EU · TETRA", "flash.preset.universal": "Universal · P25 and TETRA",
 		"flash.nk.preset_missing": "Your radio runs the {now} image, which this site doesn't offer: the one you install changes its modes. Pick the variant with care.",
+		"flash.beta.title": "Test build {ref}.", "flash.beta.text": "This page installs a build that isn't published yet.", "flash.beta.link": "Back to the published build",
 		"flash.nk.tetra_title": "TETRA voice (optional)",
 		"flash.nk.tetra_text": "To hear TETRA voice, the image needs ETSI's codec tables, which we may not distribute. Download the EN 300 395-2 archive from ETSI (read its terms first) and pick it here: the tables go into the image in your browser and never leave your computer. The result is for your own radio only.",
 		"flash.nk.tetra_link": "ETSI's archive (en_30039502v010303p0.zip)",
@@ -181,12 +183,43 @@ def brand(html, lang):
 	return html
 
 
-def strings(html, lang):
-	"""Merge STRINGS into the page's translations, when it has them (the editor's pages)."""
-	m = re.search(r'(<script type="application/json" id="i18n">)(.*?)(</script>)', html, re.S)
+I18N = re.compile(r'(<script type="application/json" id="i18n">)(.*?)(</script>)', re.S)
+KEY = re.compile(r"""\bt(?:Or)?\(\s*["'`]([a-z][a-z0-9_]*\.[a-z0-9_.]+)["'`]""")
+IMPORT = re.compile(r"""from\s+["']([^"']+?\.js)(?:\?v=[0-9A-Za-z]+)?["']""")
+
+
+def used_keys(entry):
+	"""The text keys of a script and of every module it imports"""
+	seen, todo, keys = set(), [ROOT / entry], set()
+	while todo:
+		f = todo.pop().resolve()
+		if f in seen or not f.is_file():
+			continue
+		seen.add(f)
+		text = f.read_text()
+		keys |= set(KEY.findall(text))
+		todo += [f.parent / m for m in IMPORT.findall(text)]
+	return keys
+
+
+def flasher_texts(name, labels):
+	"""The editor's pages: the flash.* texts of the flasher modules the editor loads too (its progress bars, the radio
+	link), taken from the flasher page of the same language, plural forms with them"""
+	if "codeplug/" not in name:
+		return labels
+	flash = json.loads(I18N.search((ROOT / name.replace("codeplug/", "flash/")).read_text())[2])
+	for k in used_keys("static/js/editor/app.js"):
+		if k.startswith("flash.") and k not in labels:
+			labels.update({x: v for x, v in flash.items() if x == k or x.startswith(k + ".")})
+	return labels
+
+
+def strings(html, lang, name=""):
+	"""Merge STRINGS into the page's translations, when it has them, and an editor page's flasher texts"""
+	m = I18N.search(html)
 	if not m:
 		return html
-	labels = json.loads(m[2])
+	labels = flasher_texts(name, json.loads(m[2]))
 	labels.update(STRINGS[lang])
 	return html[:m.start(2)] + json.dumps(labels, ensure_ascii=False) + html[m.end(2):]
 
@@ -206,6 +239,8 @@ def clean(html, lang):
 	html = re.sub(r'(<meta (?:name="description"|property="og:description") content=")[^"]*(")', lambda m: m[1] + DESCRIPTION[lang] + m[2], html)
 	# the mark leads to the site's home page (index.html at the root)
 	up = "../../" if 'data-root="../../"' in html else "../"
+	# our favicon: the boot screen's mark
+	html = re.sub(r'<link rel="(icon|apple-touch-icon)" href="[^"]*"[^>]*>', lambda m: f'<link rel="{m[1]}" href="{up}static/img/nk-mark.svg" type="image/svg+xml">', html)
 	html = html.replace('<span class="nk-logo" aria-hidden="true">NK</span><span>DM32·NK <b>CPS</b></span>', NK_MARK)
 	html = html.replace('<span class="brand">' + NK_MARK + '</span>', f'<a class="brand" href="{up}index.html">' + NK_MARK + '</a>')
 	return html
@@ -267,7 +302,7 @@ def main():
 		done = MARK in html
 		if not done:
 			html = brand(html, lang)
-		p.write_text(stamp(strings(clean(html, lang), lang)))
+		p.write_text(stamp(strings(clean(html, lang), lang, name)))
 		print(f"{name}: {'texts' if done else 'done'}")
 	versions()
 
