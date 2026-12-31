@@ -17,10 +17,10 @@
 // m.modeSettings: {kind id: the module's fields}.
 
 import { decodeArea, getValue, setValue, deleteValue, dedupe, putArea, KV_ADDR, KV_SIZE, KV_HDR, KEYS, getKey, keyValid, keyValue, RECORD_KEYS, getRecord, sameRecord, recordValid, recordValue } from "./kv.js";
-import { NK_KEYS, nkSame } from "./nk_keys.js?v=b022ecb99f";
+import { NK_KEYS, nkSame } from "./nk_keys.js?v=6e35ba1d6f";
 import { BOOT_IMAGE_KEY, bootImageValid } from "./bootimage.js?v=e2482525d8";
 import { getName, putName } from "./fields.js?v=c16ffd9bbf";
-import { redactDmrBasicKeys, aniByte, LIMITS } from "./records.js?v=4e57e9572d";
+import { redactDmrBasicKeys, aniByte, LIMITS } from "./records.js?v=2ad986bb68";
 import { KINDS, kindRow, typeRow, radioRuns } from "./modes.js?v=051a6ea3cf";
 import { u16, u32, put16, put32, sameBytes, sameValue, nameCheck } from "./modebytes.js?v=c16ffd9bbf";
 import { nxdnKind, SCRAMBLER_KIND, SCRAMBLER_ALG, SCRAMBLER_SEED_MAX } from "./mode_nxdn.js";

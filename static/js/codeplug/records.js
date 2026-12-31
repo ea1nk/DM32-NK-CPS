@@ -10,7 +10,7 @@ import {
 	getFreq, putFreq, getBcdId, putBcdId, getTone, putTone, getName, putName, getCoord, coordBytes, u16, put16,
 } from "./fields.js?v=c16ffd9bbf";
 import { decodeArea, getKey, getValue, getRecord, KEYS, RECORD_KEYS } from "./kv.js";
-import { NK_KEYS } from "./nk_keys.js?v=b022ecb99f";
+import { NK_KEYS } from "./nk_keys.js?v=6e35ba1d6f";
 import { BOOT_IMAGE_KEY, bootImageValid, decodeBootColor } from "./bootimage.js?v=e2482525d8";
 
 export const LIMITS = {

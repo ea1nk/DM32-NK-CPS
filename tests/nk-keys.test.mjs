@@ -199,3 +199,13 @@ test("keys moved to 0x3000: an old key of ours is read and moved on save, one of
 	const moved = [{ key: 0x3004, value: v([...Buffer.from("HOLA")]) }];
 	assert.deepEqual([...row("m17Text").write("X", moved).keys()], [0x3004]);
 });
+
+test("TETRA cell lock at 0x3006: 1 when on, no key when off, as the radio writes it", () => {
+	const on = roundTrip("tmoLock", true);
+	assert.deepEqual([...getValue(on.after, 0x3006)], [1]);
+	assert.deepEqual(changedKeys(on.before, on.after), [0x3006]);
+	assert.equal(on.back, true);
+	const m = decode(encode(Object.assign(decode(image()), {})));
+	m.general = { ...m.general, tmoLock: null };
+	assert.equal(getValue(entries(encode(m)), 0x3006), null);
+});

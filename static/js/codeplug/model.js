@@ -14,12 +14,12 @@ import {
 	ZONE_BITMAP, ZONE_DATA, ZONE_RECORD, CONTACTS, CONTACT_SIZE, decodeContact, encodeContact, LIST_COUNTS, LISTS,
 	LIST_SIZE, decodeList, encodeList, DTMF_CONTACTS, decodeDtmf, encodeDtmf, validDtmf, APRS_BASE, APRS_SIZE,
 	decodeAprs, encodeAprs, decodeGeneral, encodeGeneral, VFO, LUCZ,
-} from "./records.js?v=4e57e9572d";
+} from "./records.js?v=2ad986bb68";
 import { parseTone } from "./fields.js?v=c16ffd9bbf";
 import { readHeader } from "./iddb.js?v=c16ffd9bbf";
 import { decodeArea, dedupe, keyValid, KEYS, RECORD_KEYS, recordValid } from "./kv.js?v=0b03c0496e";
-import { NK_KEYS, dpmr446Bad } from "./nk_keys.js?v=b022ecb99f";
-import { decodeModes, encodeModes, modeEntries, syncModes, setKind, removeModes, validateModes, MODE_LIMITS } from "./channelmodes.js?v=a0ca0b8f9e";
+import { NK_KEYS, dpmr446Bad } from "./nk_keys.js?v=6e35ba1d6f";
+import { decodeModes, encodeModes, modeEntries, syncModes, setKind, removeModes, validateModes, MODE_LIMITS } from "./channelmodes.js?v=9b74ace7e6";
 
 import { encodeBootColor } from "./bootimage.js?v=e2482525d8";
 import { decodeNetworks, encodeNetworks, boundKeys, removeNetworks, validateNetworks, netMode, netAreaUse, NET_MAX } from "./networks.js";

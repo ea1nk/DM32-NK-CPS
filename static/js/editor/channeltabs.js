@@ -5,13 +5,13 @@
 // per mode, each the channels of that mode with the mode's own columns (a mode module's fields, codeplug/mode_*.js).
 // Channels are reordered on All only: a mode tab shows a subset, so a move there would reorder channels it hides.
 
-import { columns } from "./views.js?v=c6de31418b";
+import { columns } from "./views.js?v=b29f269458";
 import { channelNetworkColumns } from "./networksview.js";
 import { parseSpec, formatSpec, label } from "./modefields.js?v=c16ffd9bbf";
 import { kindRow, radioRuns } from "../codeplug/modes.js?v=051a6ea3cf";
-import { setKind } from "../codeplug/channelmodes.js?v=a0ca0b8f9e";
-import { newChannel } from "../codeplug/model.js?v=28fd135e62";
-import { DPMR446_FIRST, DPMR446_STEP, DPMR446_COUNT, dpmr446Index, fixedDpmr } from "../codeplug/nk_keys.js?v=b022ecb99f";
+import { setKind } from "../codeplug/channelmodes.js?v=9b74ace7e6";
+import { newChannel } from "../codeplug/model.js?v=e7cc6eb9a3";
+import { DPMR446_FIRST, DPMR446_STEP, DPMR446_COUNT, dpmr446Index, fixedDpmr } from "../codeplug/nk_keys.js?v=6e35ba1d6f";
 
 // kinds: the channel kinds a tab holds (channel-modes.md 2), the first the one a new channel of the tab gets;
 // plain: a plain record's mode (kind 0)

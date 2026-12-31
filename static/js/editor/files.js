@@ -11,12 +11,12 @@ import { recordSize, extent, convert, readHeader } from "../codeplug/iddb.js?v=c
 import { openBundle, bundleFolder } from "../flasher/backup.js?v=c16ffd9bbf";
 import { unzip } from "../flasher/zip.js?v=c16ffd9bbf";
 import { equal, startsWith, toHex } from "../flasher/bytes.js?v=c16ffd9bbf";
-import { classify } from "../codeplug/detect.js?v=4f57c0f91f";
-import { importStock, STOCK, RDT_MD380 } from "../codeplug/stock_tyt.js?v=df77a51ef0";
-import { DM32_STOCK, importStock as importDm32 } from "../codeplug/stock_baofeng.js?v=c4b8514b5e";
-import { empty, encode } from "../codeplug/model.js?v=28fd135e62";
-import { KEY_BASE, KEY_MAX, MODE_KEY, MODE_LIMITS, P25_LIST_BASE, withoutSecrets } from "../codeplug/channelmodes.js?v=a0ca0b8f9e";
-import { LIMITS } from "../codeplug/records.js?v=4e57e9572d";
+import { classify } from "../codeplug/detect.js?v=3199e75d59";
+import { importStock, STOCK, RDT_MD380 } from "../codeplug/stock_tyt.js?v=1f78d5059f";
+import { DM32_STOCK, importStock as importDm32 } from "../codeplug/stock_baofeng.js?v=7f63189e87";
+import { empty, encode } from "../codeplug/model.js?v=e7cc6eb9a3";
+import { KEY_BASE, KEY_MAX, MODE_KEY, MODE_LIMITS, P25_LIST_BASE, withoutSecrets } from "../codeplug/channelmodes.js?v=9b74ace7e6";
+import { LIMITS } from "../codeplug/records.js?v=2ad986bb68";
 import { isProtectedBackup } from "../codeplug/protected-backup.js";
 import { areaForWrite, decodeArea, dedupe, getValue, putArea, KV_ADDR, KV_SIZE } from "../codeplug/kv.js";
 

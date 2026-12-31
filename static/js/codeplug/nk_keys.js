@@ -150,6 +150,14 @@ export const NK_KEYS = [
 	},
 	// CODEPLUG_KEY_M17_TEXT (radio_m17.c): the text our calls carry in their META, up to 52 printable characters
 	{ name: "m17Text", ...text(0x3004, M17_TEXT_LEN) },
+	// TETRA TMO cell lock (DM32-NK's images with TETRA, radio_tetra.c): 1 stays on the cell and retries it after a loss;
+	// absent off, as the radio writes it
+	{
+		name: "tmoLock", keys: [0x3006],
+		read: (entries) => { const v = getValue(entries, 0x3006); return v && v.length ? v[0] === 1 : null; },
+		write: (on) => new Map([[0x3006, on ? Uint8Array.of(1) : null]]),
+		valid: (on) => typeof on === "boolean",
+	},
 	// dPMR's radio-wide record (0x0A00 + kind 10, dpmr_codeplug.c dpmr_wide_*): version 1, flags (CSF), the channel
 	// code (0xFF automatic), our address and the destination (u24 little-endian each)
 	{ name: "dpmr", ...record(0x0A00 + 10, 9,
